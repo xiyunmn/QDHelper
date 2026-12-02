@@ -22,7 +22,10 @@ import com.xiyunmn.qdhelper.settings.api.SettingsFontChoiceController
 import com.xiyunmn.qdhelper.settings.api.SettingsFontPreview
 import com.xiyunmn.qdhelper.settings.api.SettingsDynamicChoiceItem
 import com.xiyunmn.qdhelper.settings.api.SettingsRow
+import com.xiyunmn.qdhelper.settings.ui.compose.component.SemanticTone
+import com.xiyunmn.qdhelper.settings.ui.compose.component.semanticColor
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
+import com.xiyunmn.qdhelper.shared.compose.ModuleDialogCard
 import com.xiyunmn.qdhelper.shared.compose.ModuleFloatingDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +43,8 @@ internal fun FontChoiceDialog(row: SettingsRow.DynamicChoice, fonts: SettingsFon
     var options by remember(fonts) { mutableStateOf<List<SettingsDynamicChoiceItem>>(emptyList()) }
     var loading by remember(fonts) { mutableStateOf(true) }
     var loadFailed by remember(fonts) { mutableStateOf(false) }
-    LaunchedEffect(fonts, revision, libraryRevision) {
+    var retryToken by remember(fonts) { mutableIntStateOf(0) }
+    LaunchedEffect(fonts, revision, libraryRevision, retryToken) {
         if (options.isEmpty()) loading = true
         try {
             options = withContext(Dispatchers.IO) { fonts.items(context) }
@@ -62,48 +66,56 @@ internal fun FontChoiceDialog(row: SettingsRow.DynamicChoice, fonts: SettingsFon
     ModuleFloatingDialog(onDismissRequest = onDismiss) {
         BoxWithConstraints(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
             val colors = MaterialTheme.colorScheme
-            Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(max = minOf(maxHeight * .82f, 640.dp)),
-                shape = RoundedCornerShape(24.dp), color = colors.surface,
-                border = BorderStroke(.5.dp, colors.outlineVariant.copy(alpha = .35f)), shadowElevation = 8.dp) {
-                Column {
-                    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(row.title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                            color = colors.onSurface)
-                        TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) { Text("关闭") }
+            ModuleDialogCard(Modifier.heightIn(max = minOf(maxHeight * .82f, 640.dp))) {
+                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(row.title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) { Text("关闭") }
+                }
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, false).selectableGroup(),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+                    item("default") {
+                        FontOption(fonts.defaultTitle, "", selected == null) { select(null) }
                     }
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, false).selectableGroup(),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                        item("default") {
-                            FontOption(fonts.defaultTitle, "", selected == null) { select(null) }
-                        }
-                        items(options, key = { it.key }) { option ->
-                            val namePreview by rememberFontPreview(fonts, option.key, libraryRevision)
-                            FontOption(option.title, option.summary.orEmpty(), selected == option.key, namePreview) { select(option.key) }
-                        }
-                        if (options.isEmpty() || loadFailed) item("empty") {
-                            Text(when {
-                                loading -> "正在读取字体…"
-                                loadFailed -> "字体库读取失败，请关闭后重试"
-                                else -> "暂无导入字体，请返回字体库添加"
-                            }, Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                fontSize = 13.sp, color = colors.onSurfaceVariant)
+                    items(options, key = { it.key }) { option ->
+                        val namePreview by rememberFontPreview(fonts, option.key, libraryRevision)
+                        FontOption(option.title, option.summary.orEmpty(), selected == option.key, namePreview) { select(option.key) }
+                    }
+                    if (options.isEmpty() || loadFailed) item("empty") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                when {
+                                    loading -> "正在读取字体…"
+                                    loadFailed -> "字体库读取失败"
+                                    else -> "暂无导入字体，请返回字体库添加"
+                                },
+                                Modifier.weight(1f),
+                                fontSize = 13.sp,
+                                color = if (loadFailed) semanticColor(SemanticTone.Error) else colors.onSurfaceVariant,
+                            )
+                            if (loadFailed) {
+                                TextButton(onClick = { retryToken++ }) { Text("重试") }
+                            }
                         }
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.outlineVariant.copy(alpha = .4f))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("山河远阔，人间烟火", fontSize = 20.sp, lineHeight = 28.sp, color = colors.onSurface,
-                                fontFamily = preview?.typeface?.let { remember(it) { FontFamily(it) } } ?: FontFamily.Default)
-                            Text("字体样张", fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Normal,
-                                color = colors.onSurfaceVariant.copy(alpha = .72f))
-                            preview?.message?.let { Text(it, fontSize = 11.sp, lineHeight = 15.sp, color = colors.onSurfaceVariant) }
-                        }
-                        FilledTonalButton(onClick = onDismiss, shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary.copy(alpha = .10f), contentColor = colors.primary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) { Text("完成") }
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = colors.outlineVariant.copy(alpha = .4f))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("山河远阔，人间烟火", fontSize = 20.sp, lineHeight = 28.sp, color = colors.onSurface,
+                            fontFamily = preview?.typeface?.let { remember(it) { FontFamily(it) } } ?: FontFamily.Default)
+                        Text("字体样张", fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Normal,
+                            color = colors.onSurfaceVariant.copy(alpha = .72f))
+                        preview?.message?.let { Text(it, fontSize = 11.sp, lineHeight = 15.sp, color = colors.onSurfaceVariant) }
                     }
+                    FilledTonalButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary.copy(alpha = .10f), contentColor = colors.primary),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { Text("完成") }
                 }
             }
         }

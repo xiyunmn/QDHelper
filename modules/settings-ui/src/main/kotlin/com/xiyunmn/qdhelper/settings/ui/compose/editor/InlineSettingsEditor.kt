@@ -36,6 +36,7 @@ internal fun InlineTextSetting(row: SettingsRow, controller: SettingsController,
         var invalid by remember(row.id, controller.resetRevision.intValue, external) { mutableStateOf(false) }
         val single = when (row) { is SettingsRow.TextInput -> row.singleLine; is SettingsRow.SessionTextInput -> row.singleLine; else -> true }
         val hint = when (row) { is SettingsRow.TextInput -> row.hint; is SettingsRow.SessionTextInput -> row.hint; else -> "" }
+        val focus = LocalFocusManager.current
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
             ConsoleTextField(text, { value ->
                 text = value
@@ -49,6 +50,8 @@ internal fun InlineTextSetting(row: SettingsRow, controller: SettingsController,
             }, Modifier.fillMaxWidth(), enabled = enabled, singleLine = single, minLines = if (single) 1 else 3, maxLines = if (single) 1 else 6,
                 placeholder = { Text(hint) }, isError = invalid,
                 label = if (compact) { { Text(row.title) } } else null,
+                keyboardOptions = if (single) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
+                keyboardActions = if (single) KeyboardActions(onDone = { focus.clearFocus() }) else KeyboardActions.Default,
                 supportingText = if (invalid || !compact) { { Text(if (invalid) "格式不正确，尚未保存" else "修改自动保存") } } else null)
         }
     }
@@ -59,7 +62,15 @@ internal fun InlineSingleChoice(row: SettingsRow.SingleChoice, controller: Setti
     val selected = controller.string(row.key).ifBlank { row.defaultKey }
     FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         row.choices.forEach { choice ->
-            FilterChip(selected == choice.key, { controller.putString(row.key, choice.key) }, { Text(choice.title) }, enabled = enabled)
+            val active = selected == choice.key
+            FilterChip(
+                selected = active,
+                onClick = { controller.putString(row.key, choice.key) },
+                label = { Text(choice.title) },
+                enabled = enabled,
+                colors = consoleFilterChipColors(),
+                border = consoleFilterChipBorder(enabled, active),
+            )
         }
     }
 }
@@ -72,18 +83,30 @@ internal fun InlineMultiChoice(row: SettingsRow.MultiChoice, controller: Setting
     val raw = controller.string(row.key)
     val selected = readSettingsCsvSelection(raw, valid, row.defaultSelected)
     val visible = if (expanded) row.choices else row.choices.take(4)
-    Column(Modifier.padding(horizontal = 16.dp)) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
         Text("已选择 ${selected.size} / ${valid.size} 项", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             visible.forEach { choice ->
-                FilterChip(choice.key in selected, {
-                    val next = updateSettingsCsvSelection(raw, valid, row.defaultSelected, choice.key, choice.key !in selected)
-                    controller.putString(row.key, next.serialized)
-                }, { Text(choice.title, style = MaterialTheme.typography.labelMedium) }, enabled = enabled)
+                val active = choice.key in selected
+                FilterChip(
+                    selected = active,
+                    onClick = {
+                        val next = updateSettingsCsvSelection(raw, valid, row.defaultSelected, choice.key, !active)
+                        controller.putString(row.key, next.serialized)
+                    },
+                    label = { Text(choice.title, style = MaterialTheme.typography.labelMedium) },
+                    enabled = enabled,
+                    colors = consoleFilterChipColors(),
+                    border = consoleFilterChipBorder(enabled, active),
+                )
             }
         }
-        if (row.choices.size > 4 && !expanded) TextButton({ entry.expanded[row.id] = true }, Modifier.fillMaxWidth()) {
-            Text("更多生效位置（共 ${valid.size} 项）")
+        if (row.choices.size > 4) TextButton(
+            { entry.expanded[row.id] = !expanded },
+            Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.textButtonColors(contentColor = semanticColor(SemanticTone.Info)),
+        ) {
+            Text(if (expanded) "收起" else "更多生效位置（共 ${valid.size} 项）")
         }
     }
 }
@@ -106,7 +129,7 @@ internal fun ConfirmedToolAction(row: SettingsRow.Action, controller: SettingsCo
         onDispose { sink.close(); request?.close() }
     }
     SettingLine(row.title, row.summary, enabled = !busy, onClick = { confirm = true }) {
-        ConsoleActionButton(if (busy) "清理中…" else "清理", { confirm = true }, enabled = !busy, tone = SemanticTone.Error)
+        ConsoleActionButton(if (busy) "清理中…" else "清理", { confirm = true }, enabled = !busy, tone = SemanticTone.Error, busy = busy)
     }
     if (confirm) ConsoleConfirmationDialog(
         onDismiss = { confirm = false },
@@ -181,7 +204,7 @@ internal fun InlineToolSetting(row: SettingsRow.Action, controller: SettingsCont
             ConsoleActionGrid(state.commands.size) { index, modifier ->
                 val command = state.commands[index]
                 ConsoleActionButton(command.label, { if (command.confirmation != null) confirm = command else execute(command.id) }, modifier, enabled = enabled && !busy,
-                    tone = if (command.id == "clear-draft") SemanticTone.Accent else SemanticTone.Info)
+                    style = if (command.id == "clear-draft") ConsoleButtonStyle.Neutral else ConsoleButtonStyle.Tool)
             }
         }
         confirm?.let { command -> ConsoleConfirmationDialog(command.label, command.confirmation.orEmpty(), command.label,

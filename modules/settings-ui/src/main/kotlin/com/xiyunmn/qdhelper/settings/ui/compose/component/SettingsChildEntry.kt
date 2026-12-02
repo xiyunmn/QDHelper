@@ -1,5 +1,6 @@
 package com.xiyunmn.qdhelper.settings.ui.compose.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -18,8 +19,9 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun SettingsChildEntry(title: String, summary: String?, enabled: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 6.dp),
-        shape = RoundedCornerShape(14.dp), color = colors.primary.copy(alpha = .07f)) {
+    Surface(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+        shape = RoundedCornerShape(14.dp), color = colors.primary.copy(alpha = .07f),
+        border = BorderStroke(.5.dp, colors.outlineVariant.copy(alpha = .4f))) {
         BoxWithConstraints {
             val inlineSummary = !summary.isNullOrBlank() && summary.length <= 9 &&
                 maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.2f

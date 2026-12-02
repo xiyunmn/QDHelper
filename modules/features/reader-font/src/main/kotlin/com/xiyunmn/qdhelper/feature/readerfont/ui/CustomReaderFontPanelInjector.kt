@@ -10,9 +10,14 @@ import com.xiyunmn.qdhelper.shared.fonts.FontSelectionStore
 import com.xiyunmn.qdhelper.shared.fonts.FontTypefaceCache
 import com.xiyunmn.qdhelper.shared.fonts.displayLabel
 import com.xiyunmn.qdhelper.shared.fonts.isUsable
+import com.xiyunmn.qdhelper.shared.ui.MODULE_DIALOG_CORNER_RADIUS_DP
+import com.xiyunmn.qdhelper.shared.ui.ModuleDialogColors
+import com.xiyunmn.qdhelper.shared.ui.applySystemBarsAppearance
+import com.xiyunmn.qdhelper.shared.ui.roundedWithBorder
 import com.xiyunmn.qdhelper.shared.ui.showModuleConfirmDialog
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color
@@ -25,9 +30,10 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.RelativeLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -193,24 +199,22 @@ internal object CustomReaderFontPanelInjector {
     }
 
     private fun showManager(panel: View, activity: Activity, palette: Palette) {
-        val entries = FontLibraryStore.readFontEntries(activity)
-        if (entries.isEmpty()) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val initialEntries = FontLibraryStore.readFontEntries(activity)
+        if (initialEntries.isEmpty()) {
             Toast.makeText(activity, "暂无已导入字体", Toast.LENGTH_SHORT).show()
             return
         }
-        val metrics = activity.resources.displayMetrics
-        val popupWidth = (metrics.widthPixels - dp(activity, 32)).coerceAtMost(dp(activity, 460))
-        val popupHeight = (metrics.heightPixels * 6 / 10).coerceAtMost(dp(activity, 520))
+        val isDark = luminance(palette.popupBackground) < 0.45f
+        val borderColor = withAlpha(palette.disabledIcon, if (isDark) 0.45f else 0.55f)
+        val dialog = Dialog(activity)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 14))
-            background = rounded(palette.popupBackground, dp(activity, 10).toFloat())
+            setPadding(dp(activity, 18), dp(activity, 14), dp(activity, 18), dp(activity, 16))
+            background = roundedWithBorder(palette.popupBackground, borderColor, MODULE_DIALOG_CORNER_RADIUS_DP, activity)
+            elevation = dp(activity, 8).toFloat()
         }
-        content.installModuleWatermark()
-        val popup = PopupWindow(content, popupWidth, popupHeight, true).apply {
-            isOutsideTouchable = true
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        }
+        content.installModuleWatermark(darkSurface = isDark)
 
         val titleRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -219,7 +223,7 @@ internal object CustomReaderFontPanelInjector {
         titleRow.addView(
             TextView(activity).apply {
                 text = "管理共享字体库"
-                textSize = 17f
+                textSize = 18f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.text)
                 includeFontPadding = false
@@ -229,7 +233,7 @@ internal object CustomReaderFontPanelInjector {
         titleRow.addView(
             IconButtonView(activity, IconKind.CLOSE, palette.icon).apply {
                 contentDescription = "关闭"
-                setOnClickListener { popup.dismiss() }
+                setOnClickListener { dialog.dismiss() }
             },
             LinearLayout.LayoutParams(dp(activity, 42), dp(activity, 42)),
         )
@@ -241,19 +245,28 @@ internal object CustomReaderFontPanelInjector {
             elevatedColor = palette.fontItemBackground,
             dividerColor = palette.disabledIcon,
         )
-        list.setRows(
-            keys = entries.map(FontEntry::path),
-            renderContent = { path ->
-                val entry = entries.firstOrNull { it.path == path }
-                    ?: FontEntry(path, FontFileState.MISSING, managed = false)
-                createManagerRowContent(panel, activity, palette, entry, popup)
-            },
-            onReorder = { newOrder ->
-                if (FontLibraryStore.writeFonts(activity, newOrder)) {
-                    refreshVisible(activity)
-                }
-            },
-        )
+        lateinit var reloadList: () -> Unit
+        reloadList = {
+            val entries = FontLibraryStore.readFontEntries(activity)
+            if (entries.isEmpty()) {
+                dialog.dismiss()
+            } else {
+                list.setRows(
+                    keys = entries.map(FontEntry::path),
+                    renderContent = { path ->
+                        val entry = entries.firstOrNull { it.path == path }
+                            ?: FontEntry(path, FontFileState.MISSING, managed = false)
+                        createManagerRowContent(panel, activity, palette, isDark, entry, dialog, reloadList)
+                    },
+                    onReorder = { newOrder ->
+                        if (FontLibraryStore.writeFonts(activity, newOrder)) {
+                            refreshVisible(activity)
+                        }
+                    },
+                )
+            }
+        }
+        reloadList()
         content.addView(
             ScrollView(activity).apply {
                 isVerticalScrollBarEnabled = true
@@ -261,15 +274,44 @@ internal object CustomReaderFontPanelInjector {
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
-        popup.showAtLocation(panel, Gravity.CENTER, 0, 0)
+
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(content)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.window?.let { window ->
+            val boundsWidth = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                activity.windowManager.currentWindowMetrics.bounds.width()
+            } else activity.resources.displayMetrics.widthPixels
+            val boundsHeight = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                activity.windowManager.currentWindowMetrics.bounds.height()
+            } else activity.resources.displayMetrics.heightPixels
+            val dialogWidth = (boundsWidth - dp(activity, 32)).coerceAtMost(dp(activity, 480))
+            val dialogHeight = (boundsHeight * 62 / 100).coerceAtMost(dp(activity, 540))
+            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            if (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            window.attributes = window.attributes.apply {
+                screenBrightness = activity.window.attributes.screenBrightness
+                dimAmount = 0.24f
+                windowAnimations = android.R.style.Animation_Dialog
+            }
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.applySystemBarsAppearance(!isDark)
+            window.setLayout(dialogWidth, dialogHeight)
+            window.setGravity(Gravity.CENTER)
+        }
+        dialog.show()
     }
 
     private fun createManagerRowContent(
         panel: View,
         activity: Activity,
         palette: Palette,
+        isDark: Boolean,
         entry: FontEntry,
-        popup: PopupWindow,
+        dialog: Dialog,
+        onDeleted: () -> Unit,
     ): View {
         val path = entry.path
         val selected = SettingsRuntime.isCustomReaderFontEnabled(activity) &&
@@ -285,7 +327,7 @@ internal object CustomReaderFontPanelInjector {
                 if (entry.state.isUsable) {
                     setOnClickListener {
                         selectFont(panel, activity, path)
-                        popup.dismiss()
+                        dialog.dismiss()
                     }
                 } else {
                     isClickable = false
@@ -337,6 +379,15 @@ internal object CustomReaderFontPanelInjector {
                             title = "确认删除",
                             message = "删除“${FontLibraryStore.displayNameForPath(path)}”？此操作无法撤销。",
                             confirmText = "删除",
+                            destructive = true,
+                            colorsOverride = ModuleDialogColors(
+                                surface = palette.popupBackground,
+                                text = palette.text,
+                                muted = palette.subText,
+                                accent = palette.accent,
+                                border = palette.disabledIcon,
+                                night = isDark,
+                            ),
                         ) {
                             val result = FontLibraryStore.deleteFont(activity, path)
                             if (!result.settingsUpdated) {
@@ -349,7 +400,7 @@ internal object CustomReaderFontPanelInjector {
                                     "已从列表移除，但字体文件删除失败"
                                 }
                                 Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
-                                popup.dismiss()
+                                onDeleted()
                             }
                         }
                     }

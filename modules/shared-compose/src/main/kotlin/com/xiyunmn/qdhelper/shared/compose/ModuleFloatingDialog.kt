@@ -36,7 +36,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Card and scrim share a surface and clock. WindowManager never animates a second dim layer. */
-class ModuleFloatingWindow(context: Context, brightness: Float, source: View = context.hostActivity().window.decorView) :
+class ModuleFloatingWindow(
+    context: Context,
+    brightness: Float,
+    source: View = context.hostActivity().window.decorView,
+    private val installWatermark: Boolean = true,
+) :
     Dialog(context, R.style.QDHelperFloatingDialog) {
     var onDismissStarted: (() -> Unit)? = null
     private var animator: ValueAnimator? = null
@@ -78,7 +83,7 @@ class ModuleFloatingWindow(context: Context, brightness: Float, source: View = c
     override fun setContentView(view: View) {
         layer.removeAllViews()
         layer.addView(view)
-        view.installModuleWatermark()
+        if (installWatermark) view.installModuleWatermark()
         super.setContentView(layer)
     }
     override fun setCancelable(flag: Boolean) { cancelable = flag; super.setCancelable(flag) }
@@ -224,18 +229,23 @@ private fun Context.hostActivity(): Activity {
 
 /** Shared floating host for choices, confirmations and small utility popups. */
 @Composable
-fun ModuleFloatingDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+fun ModuleFloatingDialog(
+    onDismissRequest: () -> Unit,
+    cancelable: Boolean = true,
+    installWatermark: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val activity = LocalContext.current.hostActivity()
     val source = LocalView.current
     val parent = rememberCompositionContext()
     val parentOwner = LocalLifecycleOwner.current
     val latestDismiss = rememberUpdatedState(onDismissRequest)
     val latestContent = rememberUpdatedState(content)
-    DisposableEffect(activity, parent, parentOwner) {
+    DisposableEffect(activity, parent, parentOwner, cancelable, installWatermark) {
         val owner = ModuleCompositionOwner()
         val context = ModuleComposeContext.create(activity)
         val view = ComposeView(context)
-        val dialog = ModuleFloatingWindow(context, moduleWindowBrightness(source, activity), source)
+        val dialog = ModuleFloatingWindow(context, moduleWindowBrightness(source, activity), source, installWatermark = installWatermark)
         var disposed = false
         var leavingComposition = false
         fun release() {
@@ -263,7 +273,8 @@ fun ModuleFloatingDialog(onDismissRequest: () -> Unit, content: @Composable () -
             view.setParentCompositionContext(parent)
             dialog.setContentView(view)
             owner.attach(dialog.window!!.decorView)
-            dialog.setCanceledOnTouchOutside(true)
+            dialog.setCancelable(cancelable)
+            dialog.setCanceledOnTouchOutside(cancelable)
             view.setContent { latestContent.value() }
             parentOwner.lifecycle.addObserver(observer)
             dialog.show()

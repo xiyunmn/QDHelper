@@ -1,5 +1,6 @@
 package com.xiyunmn.qdhelper.settings.ui.compose.editor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,7 +11,9 @@ import androidx.compose.runtime.*
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.xiyunmn.qdhelper.config.SettingsRuntime
@@ -116,7 +119,7 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
             }
             item("scan") {
                 ConsoleSurface {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("页面项目", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                             Text("${items.size} 项 · 隐藏 ${hidden.size} 项", style = MaterialTheme.typography.labelMedium, color = semanticColor(SemanticTone.Info))
@@ -127,12 +130,19 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
                             else "扫描当前页面，获取可隐藏的卡片和入口。",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ConsoleActionButton(if (scanning) "取消扫描" else if (controller.fixedItems) "刷新项目" else "扫描页面",
-                                { if (scanning) finish() else start() }, Modifier.weight(1f).heightIn(min = 46.dp),
-                                icon = "resolver", busy = scanning)
-                            ConsoleActionButton("清空配置", { clear = true }, Modifier.weight(1f).heightIn(min = 46.dp),
-                                tone = SemanticTone.Error, icon = "close")
+                        ConsoleActionGrid(2) { index, modifier ->
+                            if (index == 0) {
+                                ConsoleActionButton(
+                                    if (scanning) "取消扫描" else if (controller.fixedItems) "刷新项目" else "扫描页面",
+                                    { if (scanning) finish() else start() }, modifier.heightIn(min = 46.dp),
+                                    style = ConsoleButtonStyle.Tool, icon = "resolver", busy = scanning,
+                                )
+                            } else {
+                                ConsoleActionButton(
+                                    "清空配置", { clear = true }, modifier.heightIn(min = 46.dp),
+                                    style = ConsoleButtonStyle.Destructive, icon = "close",
+                                )
+                            }
                         }
                     }
                 }
@@ -151,15 +161,18 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
                         ConsoleIcon("interface", Modifier.size(28.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(if (scanning) "等待扫描结果" else "暂无页面项目", style = MaterialTheme.typography.titleSmall)
                         Text(if (controller.fixedItems) "点击上方「刷新项目」加载候选项。" else "点击上方「扫描页面」获取候选项。",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center)
                     }
                 }
             }
             items(items, key = { "candidate:${it.key}" }) { item ->
                 val visible = item.key !in hidden
+                val colors = MaterialTheme.colorScheme
                 Surface(
-                    Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                    color = if (visible) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer,
+                    Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                    color = if (visible) colors.surfaceContainerLow else colors.surfaceContainer,
+                    border = BorderStroke(.5.dp, colors.outlineVariant.copy(alpha = if (visible) .3f else .22f)),
                 ) {
                     Row(
                         Modifier.toggleable(value = visible, role = Role.Switch) { show ->
@@ -167,14 +180,14 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
                             val success = SettingsRuntime.prefs(app).edit().putString(controller.hiddenKey, selection.serialized).putBoolean(controller.enabledKey, true).commit()
                             if (!success) settings.notify("保存失败")
                             settings.refreshValues()
-                        }.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                        }.alpha(if (visible) 1f else .72f).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ConsoleIcon(if (visible) "reveal" else "mask", Modifier.size(20.dp),
-                            if (visible) semanticColor(SemanticTone.Info) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (visible) categoryAccent("interface") else colors.onSurfaceVariant)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(item.label, fontSize = 15.sp, color = if (visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(if (visible) "显示" else "隐藏", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.label, fontSize = 15.sp, color = if (visible) colors.onSurface else colors.onSurfaceVariant)
+                            Text(if (visible) "显示" else "已隐藏", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         }
                         Switch(visible, onCheckedChange = null)
                     }

@@ -19,8 +19,6 @@ internal val groupedFeatureRows = mapOf(
         "read_time.report_audit", "read_time.cloud_probe"),
 )
 
-internal val groupedReadingNotes = setOf("read_time.hint")
-
 @Composable
 internal fun GroupedFeatureSetting(parent: SettingsRow, children: List<SettingsRow>, controller: SettingsController,
     edit: (SettingsRow) -> Unit) {
@@ -37,7 +35,7 @@ private fun ReadingChildSetting(row: SettingsRow, controller: SettingsController
     when (row) {
         is SettingsRow.Slider -> SettingsChildSurface(bottomPadding = 6.dp) { CompactFeatureSetting(row, controller, edit) }
         is SettingsRow.Toggle, is SettingsRow.Action -> CompactFeatureSetting(row, controller, edit)
-        else -> Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp)) { CompactFeatureSetting(row, controller, edit) }
+        else -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { CompactFeatureSetting(row, controller, edit) }
     }
 }
 
@@ -89,25 +87,6 @@ private fun CompactFeatureSlider(row: SettingsRow.Slider, controller: SettingsCo
         }
         Text(effective, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-internal fun GroupedReadingNotes(rows: List<SettingsRow.Hint>) {
-    if (rows.isEmpty()) return
-    val entry = LocalSettingsEntry.current
-    val key = "notes:${rows.first().id}"
-    val expanded = entry.expanded[key] == true
-    LaunchedEffect(entry.focusRow) { if (rows.any { it.id == entry.focusRow }) entry.expanded[key] = true }
-    FeatureChildFocus(rows.map { it.id }) {
-        Column {
-            SettingLine("使用说明", onClick = { entry.expanded[key] = !expanded }, trailing = {
-                ConsoleIcon(if (expanded) "up" else "down", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            })
-            if (expanded) rows.forEach { row -> Text(row.text,
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
     }
 }
 

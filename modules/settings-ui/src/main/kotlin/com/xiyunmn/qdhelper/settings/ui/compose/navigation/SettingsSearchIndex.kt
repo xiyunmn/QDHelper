@@ -3,7 +3,15 @@ package com.xiyunmn.qdhelper.settings.ui.compose.navigation
 import com.xiyunmn.qdhelper.settings.api.SettingsRow
 import com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingsPresentationCatalog
 
-internal data class SettingsSearchResult(val title: String, val rowId: String, val destination: String, val path: String, val subTarget: String?, val text: String)
+internal data class SettingsSearchResult(
+    val title: String,
+    val rowId: String,
+    val destination: String,
+    val path: String,
+    val subTarget: String?,
+    val text: String,
+    val summary: String? = null,
+)
 internal class SettingsSearchIndex(catalog: SettingsPresentationCatalog) {
     private val entries = catalog.rows.values.filter { it.title.isNotBlank() }.flatMap { row ->
         val destination = catalog.metadata.getValue(row.id).destination
@@ -11,6 +19,7 @@ internal class SettingsSearchIndex(catalog: SettingsPresentationCatalog) {
         fun entry(title: String, keywords: Set<String>, target: String? = null) = SettingsSearchResult(
             title, row.id, destination, path, target,
             (listOf(title, row.summary.orEmpty(), path) + row.keywords + keywords).joinToString(" ").lowercase(),
+            row.summary?.takeIf(String::isNotBlank),
         )
         listOf(entry(row.title, emptySet())) + row.searchAliases.map { alias ->
             if (row is SettingsRow.PageLink) {

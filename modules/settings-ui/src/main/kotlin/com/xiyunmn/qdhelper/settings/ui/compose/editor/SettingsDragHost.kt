@@ -230,15 +230,25 @@ internal fun SettingsDragHost(scroll: LazyListState, content: @Composable () -> 
                 val scale by animateFloatAsState(if (s.settling) 1f else 1.025f, tween(120), label = "reorder-lift")
                 Surface(
                     Modifier.offset { IntOffset((s.origin.left - state.viewport.left).roundToInt(), (y - state.viewport.top).roundToInt()) }
-                        .width(with(density) { s.origin.width.toDp() }).height(with(density) { s.origin.height.toDp() })
+                        .width(with(density) { s.origin.width.toDp() }).heightIn(min = with(density) { s.origin.height.toDp() })
                         .graphicsLayer { scaleX = scale; scaleY = scale }.clearAndSetSemantics {},
                     shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 12.dp,
                 ) {
-                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ConsoleIcon("drag")
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(s.group.items.firstOrNull { it.key == s.key }?.title.orEmpty(), style = MaterialTheme.typography.titleSmall)
-                            Text("放到第 ${s.target + 1} 位 · 共 ${s.source.size} 项", style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                s.group.items.firstOrNull { it.key == s.key }?.title.orEmpty(),
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "放到第 ${s.target + 1} 位 · 共 ${s.source.size} 项",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }

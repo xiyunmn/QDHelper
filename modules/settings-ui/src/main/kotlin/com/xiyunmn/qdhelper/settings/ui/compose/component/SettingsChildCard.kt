@@ -8,9 +8,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,7 +21,7 @@ import androidx.compose.ui.unit.sp
 internal fun SettingsChildSurface(checked: Boolean = false, bottomPadding: Dp = 12.dp, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = bottomPadding),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = bottomPadding),
         shape = RoundedCornerShape(14.dp),
         color = colors.primary.copy(alpha = .07f),
         border = BorderStroke(.5.dp, if (checked) colors.primary.copy(alpha = .18f) else colors.outlineVariant.copy(alpha = .4f)),
@@ -36,16 +38,23 @@ internal fun ChildToggleSetting(title: String, checked: Boolean, onCheckedChange
     SettingsChildSurface(checked) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else .46f)
                     .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
                     .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(title, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+                        if (!badge.isNullOrBlank()) Surface(
+                            color = (badgeColor ?: colors.onSurfaceVariant).copy(alpha = .12f),
+                            shape = RoundedCornerShape(6.dp),
+                        ) {
+                            Text(badge, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = badgeColor ?: colors.onSurfaceVariant)
+                        }
+                    }
                     if (!summary.isNullOrBlank()) Text(summary, fontSize = 12.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant)
-                    if (!badge.isNullOrBlank()) Text(badge, fontSize = 10.sp, color = badgeColor ?: colors.onSurfaceVariant)
                 }
                 Switch(checked, onCheckedChange = null, enabled = enabled)
             }

@@ -48,7 +48,7 @@ internal class SettingsPresentationCatalog(contributions: List<SettingsContribut
             listOf("enabled", "height", "width", "bottom-gap").map { "glass-bars.$place.$it" }
         } + listOf("main.click-speed", "main.capsule-size", "main.drag-strength", "main.haptics", "blur", "refraction", "surface-opacity", "highlight", "shadow", "tilt", "animation", "base").map { "glass-bars.$it" }
         page("glass", "液态玻璃底栏", "interface", "三处独立尺寸，共用效果", glassRows.joinToString(" "))
-        page("page-customization", "页面自定义", "interface", "我的页 · 精选页 · 书籍详情页，调整显示内容")
+        page("page-customization", "页面自定义", "interface", "我的页 · 精选页 · 书籍详情页")
         page("mine", "我的页自定义", "page-customization", ids = "page-customization.mine page-customization.mine-auto-refresh")
         page("selection", "精选页自定义", "page-customization", ids = "page-customization.selection page-customization.selection-guess")
         page("detail-layout", "书籍详情页", "page-customization", ids = "page-customization.book_detail")
@@ -62,7 +62,7 @@ internal class SettingsPresentationCatalog(contributions: List<SettingsContribut
         page("cards", "卡牌", "content", ids = "content-tools.role-card-watermark content-tools.card-plaza-local-unlock content-tools.card-preview-long-press-save")
         page("automation", "自动任务", "account", ids = "account.auto-sign-in account.auto-invest")
         page("lookup", "用户查找", "account", ids = "maintenance.user-lookup")
-        page("read-time", "阅读时长", "account", ids = "read_time.multiplier.enabled read_time.multiplier.value read_time.local_display.real read_time.report_audit read_time.cloud_probe read_time.hint")
+        page("read-time", "阅读时长", "account", ids = "read_time.multiplier.enabled read_time.multiplier.value read_time.local_display.real read_time.report_audit read_time.cloud_probe")
         page("welfare", "福利中心", "account", ids = "welfare.reward-ad welfare.combo-reward welfare.reward-popup")
         page("reports", "启动与设备上报", "privacy", ids = "startup.report startup.device-track startup.fock-report startup.download-game")
         page("dns", "DNS", "privacy", ids = "network-identity.dns-enabled network-identity.dns-stack network-identity.dns-rules")

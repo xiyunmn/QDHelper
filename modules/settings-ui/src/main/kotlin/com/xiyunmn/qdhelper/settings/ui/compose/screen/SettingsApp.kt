@@ -2,18 +2,27 @@ package com.xiyunmn.qdhelper.settings.ui.compose.screen
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xiyunmn.qdhelper.settings.api.SettingsRow
 import com.xiyunmn.qdhelper.settings.ui.compose.component.*
@@ -22,6 +31,7 @@ import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.SettingsSearchResult
 import com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingsApplyPolicy
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
 import kotlinx.coroutines.flow.collect
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -31,11 +41,15 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     val entry = navigator.current
     var menu by remember { mutableStateOf(false) }
     var reset by remember { mutableStateOf<Boolean?>(null) }
+    var restartConfirmation by remember { mutableStateOf(false) }
     var choiceDialog by remember { mutableStateOf<SettingsRow?>(null) }
     var searching by remember { mutableStateOf(false) }
+    var autoFocusSearch by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var actionConfirmation by remember { mutableStateOf<SettingsRow.Action?>(null) }
+    var pendingExpanded by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
+    val searchListState = remember { LazyListState() }
     val focusManager = LocalFocusManager.current
     val selections = remember { SettingsSelections() }
     val keyboardVisible = rememberUpdatedState(WindowInsets.isImeVisible)
@@ -52,22 +66,61 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
             }
     }
     val iconColors = remember(controller.catalog) { settingsIconColors(controller.catalog) }
-    val dashboardScroll = if (query.isBlank()) entry.scroll else entry.searchScroll
-    val searchCollapsed by remember(entry, dashboardScroll) {
-        derivedStateOf { dashboardScroll.firstVisibleItemIndex > 0 }
-    }
     val resetDestination = if (entry.destination == "page-customization") entry.selectedTab ?: "mine" else entry.destination
-    fun cancelSearch() { searching = false; query = ""; focusManager.clearFocus() }
-    LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
+    fun openSearch() {
+        autoFocusSearch = true
+        searching = true
+    }
+    fun exitSearch() {
+        searching = false
+        autoFocusSearch = false
+        query = ""
+        focusManager.clearFocus()
+    }
+    fun openSearchResult(result: SettingsSearchResult) {
+        val currentQuery = query
+        val beforeSize = navigator.stack.size
+        searching = false
+        autoFocusSearch = false
+        focusManager.clearFocus()
+        val row = controller.catalog.rows.getValue(result.rowId)
+        if (result.subTarget != null && row is SettingsRow.ParagraphOrder) controller.openRow(row, result.subTarget)
+        else controller.openDestination(result.destination, row.id)
+        if (navigator.stack.size > beforeSize) {
+            navigator.current.returnSearchQuery = currentQuery
+        } else {
+            query = ""
+        }
+    }
+    fun navigateBack() {
+        focusManager.clearFocus()
+        val popped = navigator.current
+        if (!navigator.back()) {
+            controller.closePanel()
+            return
+        }
+        // Only restore search results when popping the exact page opened from search (not deeper children).
+        if (navigator.current !== popped && popped.returnSearchQuery != null) {
+            query = popped.returnSearchQuery.orEmpty()
+            autoFocusSearch = false
+            searching = true
+        }
+    }
+    LaunchedEffect(searching, autoFocusSearch) {
+        if (searching && autoFocusSearch) searchFocus.requestFocus()
+    }
+    val isSubPage = entry.editor != null || entry.destination != "home"
     SideEffect { installBack {
         when {
             choiceDialog != null -> choiceDialog = null
+            actionConfirmation != null -> actionConfirmation = null
+            restartConfirmation -> restartConfirmation = false
             menu -> menu = false
             reset != null -> reset = null
+            pendingExpanded -> pendingExpanded = false
             selections.dismiss() -> focusManager.clearFocus()
-            searching -> cancelSearch()
-            query.isNotEmpty() -> cancelSearch()
-            !navigator.back() -> controller.closePanel()
+            searching -> exitSearch()
+            else -> navigateBack()
         }
     } }
     fun edit(row: SettingsRow) {
@@ -76,61 +129,174 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
         else if (row is SettingsRow.SingleChoice || row is SettingsRow.MultiChoice || row is SettingsRow.DynamicChoice) choiceDialog = row
         else controller.openRow(row)
     }
-    val pending = SettingsApplyPolicy.pending(controller.catalog, controller::value)
+    val revision = controller.revision.intValue
+    val pending = remember(controller.catalog, revision) {
+        SettingsApplyPolicy.pending(controller.catalog, controller::value)
+    }
+    LaunchedEffect(pending.isEmpty()) { if (pending.isEmpty()) pendingExpanded = false }
     CompositionLocalProvider(LocalSettingsSelections provides selections, LocalSettingsIconColors provides iconColors) {
     Scaffold(
         modifier = Modifier.dismissSelectionOnTap(selections),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column {
+            if (searching) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding()
+                            .padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ConsoleIconButton("back", "退出搜索", ::exitSearch)
+                        ConsoleTextField(
+                            query,
+                            { query = it },
+                            Modifier.weight(1f).focusRequester(searchFocus),
+                            singleLine = true,
+                            placeholder = { Text("搜索设置、功能或关键词", style = MaterialTheme.typography.bodyMedium) },
+                            leadingIcon = { ConsoleIcon("search", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant) },
+                            trailingIcon = {
+                                if (query.isNotEmpty()) ConsoleIconButton("close", "清空搜索") { query = "" }
+                            },
+                        )
+                    }
+                }
+            } else {
                 TopAppBar(
-                    title = { Text(entry.editor?.let { controller.catalog.rows.getValue(it).title } ?: controller.catalog.destinations.getValue(entry.destination).title, maxLines = 1) },
+                    navigationIcon = {
+                        if (isSubPage) ConsoleIconButton("back", "返回", ::navigateBack)
+                    },
+                    title = {
+                        Text(
+                            entry.editor?.let { controller.catalog.rows.getValue(it).title }
+                                ?: controller.catalog.destinations.getValue(entry.destination).title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     actions = {
-                        AnimatedVisibility(!searching && (entry.destination != "home" || searchCollapsed), enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
-                            ConsoleIconButton("search", "搜索设置") { searching = true }
+                        ConsoleIconButton("search", "搜索设置", ::openSearch)
+                        if (pending.isEmpty()) {
+                            ConsoleIconButton("restart", "重启起点") { restartConfirmation = true }
                         }
-                        ConsoleIconButton("restart", "重启起点") { controller.restart() }
                         Box {
                             ConsoleIconButton("more", "更多操作") { menu = true }
-                            DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text(if (entry.destination == "page-customization") "重置当前标签页" else "重置当前页面") }, { menu = false; reset = false })
-                                DropdownMenuItem({ Text("恢复模块默认设置") }, { menu = false; reset = true })
-                                DropdownMenuItem({ Text("重启起点") }, { menu = false; controller.restart() })
+                            val colors = MaterialTheme.colorScheme
+                            DropdownMenu(
+                                expanded = menu,
+                                onDismissRequest = { menu = false },
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = colors.surfaceContainerLow,
+                                border = BorderStroke(.5.dp, colors.outlineVariant.copy(alpha = .4f)),
+                            ) {
+                                if (isSubPage) {
+                                    val resetLabel = if (entry.destination == "page-customization") "重置当前标签页设置" else "重置当前页面设置"
+                                    DropdownMenuItem(
+                                        text = { Text(resetLabel, fontWeight = FontWeight.Medium) },
+                                        leadingIcon = { ConsoleIcon("reset-page", Modifier.size(18.dp), colors.onSurface) },
+                                        onClick = { menu = false; reset = false },
+                                    )
+                                    HorizontalDivider(
+                                        Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                                        color = colors.outlineVariant.copy(alpha = .35f),
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("恢复模块默认设置", fontWeight = FontWeight.Medium, color = semanticColor(SemanticTone.Error)) },
+                                    leadingIcon = { ConsoleIcon("reset-all", Modifier.size(18.dp), semanticColor(SemanticTone.Error)) },
+                                    onClick = { menu = false; reset = true },
+                                )
                             }
                         }
                     },
                 )
-                // The actual input stays mounted while dashboard results replace the body.
-                if (searching) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ConsoleTextField(
-                            query, { query = it; if (it.isNotEmpty()) searching = true },
-                            Modifier.weight(1f).focusRequester(searchFocus), singleLine = true,
-                            placeholder = { Text("搜索设置、功能或关键词", style = MaterialTheme.typography.bodyMedium) },
-                            leadingIcon = { ConsoleIcon("search", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                            trailingIcon = { if (query.isNotEmpty()) ConsoleIconButton("close", "清空搜索") { query = "" } },
-                        )
-                        if (searching) TextButton(::cancelSearch) { Text("取消") }
-                    }
-                }
             }
         },
         bottomBar = {
-            if (pending.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.primaryContainer) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${pending.size} 项修改需重启起点才能完全生效", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton({ controller.restart() }) { Text("立即重启") }
+            if (pending.isNotEmpty() && !searching) {
+                val colors = MaterialTheme.colorScheme
+                Surface(
+                    color = colors.primaryContainer,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 4.dp,
+                ) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                        HorizontalDivider(color = colors.primary.copy(alpha = .18f))
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { pendingExpanded = !pendingExpanded }
+                                .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    "${pending.size} 项修改需重启起点生效",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.onPrimaryContainer,
+                                )
+                                ConsoleIcon(
+                                    if (pendingExpanded) "up" else "down",
+                                    Modifier.size(16.dp),
+                                    colors.onPrimaryContainer.copy(alpha = .75f),
+                                )
+                            }
+                            val night = LocalModuleNightMode.current
+                            Surface(
+                                onClick = { restartConfirmation = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.surfaceContainerLow,
+                                border = BorderStroke(.8.dp, colors.primary.copy(alpha = if (night) .38f else .30f)),
+                            ) {
+                                Text(
+                                    "立即重启",
+                                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.primary,
+                                )
+                            }
+                        }
+                        AnimatedVisibility(pendingExpanded) {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .heightIn(max = 168.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                HorizontalDivider(color = colors.primary.copy(alpha = .14f))
+                                Spacer(Modifier.height(2.dp))
+                                pending.forEach { row ->
+                                    Text(
+                                        "• ${row.title}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            if (searching) SearchScreen(controller, query) { result ->
-                cancelSearch()
-                val row = controller.catalog.rows.getValue(result.rowId)
-                if (result.subTarget != null && row is SettingsRow.ParagraphOrder) controller.openRow(row, result.subTarget)
-                else controller.openDestination(result.destination, row.id)
+            if (searching) {
+                SearchScreen(
+                    controller = controller,
+                    query = query,
+                    listState = searchListState,
+                    onQueryChange = { query = it },
+                    select = ::openSearchResult,
+                )
             } else AnimatedContent(entry, modifier = Modifier.fillMaxSize(), transitionSpec = {
                 val direction = if (navigator.forward) 1 else -1
                 ((slideInHorizontally(tween(180)) { it / 10 * direction } + fadeIn(tween(150))) togetherWith
@@ -140,12 +306,7 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
                 CompositionLocalProvider(LocalSettingsEntry provides current) {
                     SettingsDragHost(current.scroll) {
                         if (current.editor != null) SettingsEditor(controller.catalog.rows.getValue(current.editor), controller)
-                        else if (current.destination == "home") Dashboard(current, controller, query, { query = it }) { result ->
-                            cancelSearch()
-                            val row = controller.catalog.rows.getValue(result.rowId)
-                            if (result.subTarget != null && row is SettingsRow.ParagraphOrder) controller.openRow(row, result.subTarget)
-                            else controller.openDestination(result.destination, row.id)
-                        }
+                        else if (current.destination == "home") Dashboard(current, controller)
                         else SettingsPage(current, controller, ::edit)
                     }
                 }
@@ -154,13 +315,26 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     }
     }
     choiceDialog?.let { row -> SettingsChoiceDialog(row, controller, onDismiss = { choiceDialog = null }) }
-    reset?.let { all ->
+    if (restartConfirmation) {
         ConsoleConfirmationDialog(
-            title = if (all) "恢复模块默认设置？" else "重置当前页面？",
-            text = if (all) "模块开关、用户设置和已登记的规则重置动作将恢复默认值。此操作不可撤销。" else "重置「${controller.catalog.destinations.getValue(resetDestination).title}」拥有的设置。此操作不可撤销。",
-            confirmLabel = "重置", tone = SemanticTone.Error,
-            onConfirm = { controller.reset(resetDestination, all); reset = null; if (entry.editor != null) navigator.back() },
-            onDismiss = { reset = null })
+            title = "重启起点？",
+            text = "将关闭并重新启动起点读书。",
+            confirmLabel = "立即重启",
+            onConfirm = { restartConfirmation = false; controller.restart() },
+            onDismiss = { restartConfirmation = false },
+        )
+    }
+    reset?.let { all ->
+        val pageTitle = controller.catalog.destinations.getValue(resetDestination).title
+        ConsoleConfirmationDialog(
+            title = if (all) "恢复模块默认设置？" else "重置当前页面设置？",
+            text = if (all) "模块开关、用户设置和已登记的规则重置项将恢复默认值。此操作不可撤销。"
+            else "仅恢复「$pageTitle」的开关、参数与排序为默认值；已导入的字体、书籍屏蔽规则等资源不会删除。",
+            confirmLabel = "重置",
+            tone = if (all) SemanticTone.Error else SemanticTone.Warning,
+            onConfirm = { controller.reset(resetDestination, all); reset = null; if (entry.editor != null) navigateBack() },
+            onDismiss = { reset = null },
+        )
     }
     actionConfirmation?.let { row ->
         ConsoleConfirmationDialog(row.title + "？", row.summary, row.actionText,
@@ -169,13 +343,125 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SearchScreen(controller: SettingsController, query: String, select: (SettingsSearchResult) -> Unit) {
+private fun SearchScreen(
+    controller: SettingsController,
+    query: String,
+    listState: LazyListState,
+    onQueryChange: (String) -> Unit,
+    select: (SettingsSearchResult) -> Unit,
+) {
     val results = remember(query) { controller.search.search(query) }
-    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item("count") { Text(if (query.isBlank()) "输入标题、说明或关键词" else "找到 ${results.size} 项", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(results, key = { "${it.rowId}:${it.title}:${it.subTarget}" }) { result ->
-            ConsoleSurface { SettingLine(result.title, result.path, onClick = { select(result) }) { Chevron() } }
+    val quickKeywords = remember {
+        listOf(
+            "玻璃" to "interface",
+            "字体" to "reading",
+            "屏蔽" to "shield",
+            "签到" to "account",
+            "导出" to "content",
+            "DexKit" to "resolver",
+        )
+    }
+    ScrollToTopContainer(listState, Modifier.imePadding()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (query.isBlank()) {
+                item("quick") {
+                    ConsoleSurface {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("常用关键词", style = MaterialTheme.typography.titleSmall)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                quickKeywords.forEach { (keyword, category) ->
+                                    val accent = categoryAccent(category)
+                                    Surface(
+                                        onClick = { onQueryChange(keyword) },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = accent.copy(alpha = .12f),
+                                        border = BorderStroke(.5.dp, accent.copy(alpha = .28f)),
+                                    ) {
+                                        Text(
+                                            keyword,
+                                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = accent,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                item("count") {
+                    Text(
+                        "找到 ${results.size} 项",
+                        Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (results.isEmpty()) {
+                    item("empty") {
+                        ConsoleSurface {
+                            Column(
+                                Modifier.fillMaxWidth().padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("未找到与「$query」匹配的设置", style = MaterialTheme.typography.titleSmall)
+                                ConsoleActionButton("清空搜索", { onQueryChange("") }, tone = SemanticTone.Info)
+                            }
+                        }
+                    }
+                } else {
+                    items(results, key = { "${it.rowId}:${it.title}:${it.subTarget}" }) { result ->
+                        SearchResultCard(result, query, onClick = { select(result) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultCard(result: SettingsSearchResult, query: String, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val terms = remember(query) { query.trim().split(Regex("\\s+")).filter(String::isNotBlank) }
+    val highlightedTitle = remember(result.title, terms, primary) {
+        buildAnnotatedString {
+            append(result.title)
+            val lower = result.title.lowercase()
+            terms.forEach { term ->
+                val target = term.lowercase()
+                var index = lower.indexOf(target)
+                while (index >= 0) {
+                    addStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold), index, index + target.length)
+                    index = lower.indexOf(target, index + target.length)
+                }
+            }
+        }
+    }
+    ConsoleSurface {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconTile(result.destination)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(highlightedTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(result.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Chevron()
         }
     }
 }

@@ -136,6 +136,7 @@ internal class MediaExportSession(
                 MediaExportPanel.main.post { receiver.get()?.let { session ->
                     if (session.open) {
                         session.busy = false
+                        session.started = false
                         session.status = "宿主没有存储权限，请在系统设置中授予后重试"
                     }
                 } }
@@ -198,7 +199,7 @@ internal class MediaExportSession(
                 if (session.open && message != null) session.status += " · $message"
             } }
         }
-        if (!accepted) { busy = false; status = "导出未启动，请重新打开窗口" }
+        if (!accepted) { busy = false; started = false; status = "导出未启动，请重新打开窗口" }
     }
 
     private fun isEnabled() = open && enabled()

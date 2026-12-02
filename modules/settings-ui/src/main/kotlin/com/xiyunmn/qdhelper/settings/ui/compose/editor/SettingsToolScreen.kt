@@ -17,7 +17,9 @@ import com.xiyunmn.qdhelper.settings.api.*
 import com.xiyunmn.qdhelper.settings.ui.compose.component.*
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsResultSink
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SettingsToolScreen(tool: SettingsToolController, controller: SettingsController) {
@@ -64,21 +66,25 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
     LaunchedEffect(tool) { tool.initialCommand?.let(::execute) }
     LaunchedEffect(tool, busy) {
         if (tool.refreshIntervalMillis > 0 && !busy) while (true) {
-            delay(tool.refreshIntervalMillis); state = tool.read(controller.activity.applicationContext)
+            delay(tool.refreshIntervalMillis)
+            val updated = withContext(Dispatchers.IO) { runCatching { tool.read(controller.activity.applicationContext) }.getOrNull() }
+            if (updated != null) state = updated
         }
     }
     val fixedActions = entry.editor == "diagnostics.cookie-identity"
+    val bodyText = if (full) state.fullText.orEmpty() else state.text
     Column(Modifier.fillMaxSize().imePadding()) {
+        Box(Modifier.fillMaxWidth().height(4.dp)) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         ScrollToTopContainer(entry.scroll, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), state = entry.scroll, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (busy) item("busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                item("text") {
-                    val text = if (full) state.fullText.orEmpty() else state.text
-                    if (text.isNotBlank()) ConsoleSurface {
+            LazyColumn(Modifier.fillMaxSize(), state = entry.scroll, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (bodyText.isNotBlank()) item("text") {
+                    ConsoleSurface {
                         SettingsSelectionContainer {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(text.substringBefore('\n'), color = semanticColor(state.status.tone()), style = MaterialTheme.typography.titleMedium)
-                                text.substringAfter('\n', "").takeIf(String::isNotBlank)?.let { SemanticText(it) }
+                                Text(bodyText.substringBefore('\n'), color = semanticColor(state.status.tone()), style = MaterialTheme.typography.titleMedium)
+                                bodyText.substringAfter('\n', "").takeIf(String::isNotBlank)?.let { SemanticText(it) }
                             }
                         }
                     }
@@ -103,11 +109,11 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
                                 "toggle-full" -> full = !full
                                 else -> if (command.confirmation != null) confirm = command else execute(command.id)
                             }
-                        }, modifier, enabled = !busy, tone = when (command.id) {
-                            "copy-current" -> SemanticTone.Info
-                            "toggle-full" -> SemanticTone.Accent
-                            "clear" -> SemanticTone.Error
-                            else -> null
+                        }, modifier, enabled = !busy, style = when (command.id) {
+                            "copy-current" -> ConsoleButtonStyle.Tool
+                            "toggle-full" -> ConsoleButtonStyle.Secondary
+                            "clear" -> ConsoleButtonStyle.Destructive
+                            else -> ConsoleButtonStyle.Primary
                         })
                     }
                 }
@@ -125,12 +131,20 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shadowElevation = 4.dp,
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ConsoleActionButton(if (full) "显示脱敏" else "显示完整", { full = !full },
-                    Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy && state.fullText != null,
-                    tone = SemanticTone.Accent, icon = if (full) "mask" else "reveal")
-                ConsoleActionButton("复制当前", ::requestCopy, Modifier.weight(1f).heightIn(min = 48.dp),
-                    enabled = !busy && state.text.isNotBlank(), tone = SemanticTone.Info, icon = "copy")
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    ConsoleActionGrid(2) { index, modifier ->
+                        if (index == 0) {
+                            ConsoleActionButton(if (full) "显示脱敏" else "显示完整", { full = !full },
+                                modifier.heightIn(min = 46.dp), enabled = !busy && state.fullText != null,
+                                style = ConsoleButtonStyle.Secondary, icon = if (full) "mask" else "reveal")
+                        } else {
+                            ConsoleActionButton("复制当前", ::requestCopy, modifier.heightIn(min = 46.dp),
+                                enabled = !busy && state.text.isNotBlank(), style = ConsoleButtonStyle.Tool, icon = "copy")
+                        }
+                    }
+                }
             }
         }
     }

@@ -75,7 +75,7 @@ object UiColors {
         Muted = firstReadableColor(
             background = Card,
             fallback = fallbackMuted,
-            minimumContrast = 2.4,
+            minimumContrast = 3.0,
             candidates = listOf(
                 hostThemeResolver?.color(context, "muted"),
                 hostThemeResolver?.color(context, "onSurface"),
@@ -164,11 +164,25 @@ fun Context.dp(value: Int): Int {
 }
 
 /** Outer corner radius shared by module-styled dialogs. */
-const val MODULE_DIALOG_CORNER_RADIUS_DP = 18
+const val MODULE_DIALOG_CORNER_RADIUS_DP = 24
 
 fun rounded(color: Int, radiusDp: Int, context: Context): GradientDrawable {
     return GradientDrawable().apply {
         setColor(color)
+        cornerRadius = context.dp(radiusDp).toFloat()
+    }
+}
+
+fun roundedWithBorder(
+    color: Int,
+    strokeColor: Int,
+    radiusDp: Int,
+    context: Context,
+    strokeWidthPx: Int = maxOf(1, (0.5f * context.resources.displayMetrics.density + 0.5f).toInt()),
+): GradientDrawable {
+    return GradientDrawable().apply {
+        setColor(color)
+        setStroke(strokeWidthPx, strokeColor)
         cornerRadius = context.dp(radiusDp).toFloat()
     }
 }

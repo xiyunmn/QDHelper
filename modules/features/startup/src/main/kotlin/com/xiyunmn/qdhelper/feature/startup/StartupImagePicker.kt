@@ -1,25 +1,44 @@
 package com.xiyunmn.qdhelper.feature.startup
 
-import com.xiyunmn.qdhelper.shared.ui.installModuleWatermark
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import com.xiyunmn.qdhelper.feature.api.runtime.FeatureHooks
-import com.xiyunmn.qdhelper.config.SettingsRuntime
 import com.xiyunmn.qdhelper.config.SettingIds
+import com.xiyunmn.qdhelper.config.SettingsRuntime
+import com.xiyunmn.qdhelper.feature.api.runtime.FeatureHooks
+import com.xiyunmn.qdhelper.hook.concurrency.ManagedExecutor
 import com.xiyunmn.qdhelper.shared.io.OemFilePickerLauncher
+import com.xiyunmn.qdhelper.shared.ui.UiColors
+import com.xiyunmn.qdhelper.shared.ui.allowDisplayCutoutCompat
+import com.xiyunmn.qdhelper.shared.ui.applySystemBarsAppearance
+import com.xiyunmn.qdhelper.shared.ui.disableSystemBarContrastCompat
+import com.xiyunmn.qdhelper.shared.ui.dp
+import com.xiyunmn.qdhelper.shared.ui.installModuleWatermark
+import com.xiyunmn.qdhelper.shared.ui.rounded
+import com.xiyunmn.qdhelper.shared.ui.roundedWithBorder
+import com.xiyunmn.qdhelper.shared.ui.safeAreaCompat
+import com.xiyunmn.qdhelper.shared.ui.setDecorFitsSystemWindowsCompat
+import com.xiyunmn.qdhelper.shared.ui.setPressedAlpha
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 相册选图作为启动图：SAF 选图（零权限）→ 交互裁剪/旋转对话框 → 落地为模块私有 JPEG →
@@ -30,8 +49,13 @@ import com.xiyunmn.qdhelper.shared.io.OemFilePickerLauncher
  */
 object StartupImagePicker {
     const val REQUEST_CODE = 0x514449
+    private const val GLASS_BAR_FILL = 0xBD202127.toInt()
+    private const val GLASS_BAR_BORDER = 0x33FFFFFF
+    private const val SUBTLE_BUTTON_FILL = 0x1FFFFFFF
 
     private val IMAGE_MIME_TYPES = arrayOf("image/jpeg", "image/png", "image/webp")
+    private val worker = ManagedExecutor("feature.startup.image-picker", "QDHelper-StartupCrop")
+    private val main = Handler(Looper.getMainLooper())
 
     fun open(activity: Activity) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -49,8 +73,6 @@ object StartupImagePicker {
 
     /**
      * 清除相册启动图：删除模块私有目录里落地的选图文件，清空相册图路径键并关闭相册图开关。
-     * 只删模块自己落地的私有文件，不动手填直链/官方配置；关闭开关后 [activeSplashTarget] 会回落到
-     * 下一个已开启的源（若都关则无自定义启动图，宿主恢复原生）。
      */
     fun clear(activity: Activity) {
         val context = activity.applicationContext ?: activity
@@ -62,9 +84,7 @@ object StartupImagePicker {
     }
 
     fun handleActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != REQUEST_CODE) {
-            return false
-        }
+        if (requestCode != REQUEST_CODE) return false
         if (resultCode != Activity.RESULT_OK) {
             Toast.makeText(activity, "未选择图片", Toast.LENGTH_SHORT).show()
             return true
@@ -79,121 +99,225 @@ object StartupImagePicker {
     }
 
     private fun showCropDialog(activity: Activity, uri: Uri) {
-        val context = activity.applicationContext ?: activity
-        val bitmap = StartupImageProcessor.decodeCorrected(context, uri)
-        if (bitmap == null) {
-            Toast.makeText(activity, "无法读取该图片", Toast.LENGTH_SHORT).show()
-            return
-        }
-        var working: Bitmap = bitmap
+        if (activity.isFinishing || activity.isDestroyed) return
+        UiColors.refresh(activity)
+        val brandColor = UiColors.Brand
+        val appContext = activity.applicationContext ?: activity
+        val dismissed = AtomicBoolean(false)
+        var working: Bitmap? = null
+        var busy = true
 
-        val cropView = StartupCropView(activity).apply {
-            setBitmap(working)
-        }
-
-        val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val dialog = Dialog(activity, android.R.style.Theme_Material_NoActionBar)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.BLACK))
 
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = FrameLayout(activity).apply {
             setBackgroundColor(Color.BLACK)
         }
         root.installModuleWatermark(darkSurface = true)
-        root.addView(
-            cropView,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
-        root.addView(buildBottomBar(activity, dialog, cropView, context) {
-            working = StartupImageProcessor.rotate90(working)
-            cropView.setBitmap(working)
-        })
 
-        dialog.setContentView(
-            root,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
+        val cropView = StartupCropView(activity)
+        val cropParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        dialog.setOnDismissListener {
-            if (!working.isRecycled) {
-                working.recycle()
-            }
+        root.addView(cropView, cropParams)
+
+        val loadingOverlay = FrameLayout(activity).apply {
+            setBackgroundColor(0x70000000)
+            isClickable = true
+            isFocusable = true
+            addView(
+                ProgressBar(activity).apply {
+                    indeterminateTintList = ColorStateList.valueOf(brandColor)
+                },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
+            )
         }
-        dialog.setCancelable(true)
-        dialog.show()
+        root.addView(loadingOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // 保存回调需要读到最新的 working 位图——用一个持有者转发。
-        cropView.tag = { working }
-    }
+        lateinit var rotateBtn: TextView
+        lateinit var confirmBtn: TextView
 
-    private fun buildBottomBar(
-        activity: Activity,
-        dialog: Dialog,
-        cropView: StartupCropView,
-        context: android.content.Context,
-        onRotate: () -> Unit,
-    ): View {
-        return LinearLayout(activity).apply {
+        fun setBusyState(nextBusy: Boolean) {
+            busy = nextBusy
+            loadingOverlay.visibility = if (nextBusy) View.VISIBLE else View.GONE
+            val ready = !nextBusy && working != null && working?.isRecycled == false
+            rotateBtn.isEnabled = ready
+            rotateBtn.alpha = if (ready) 1f else 0.45f
+            confirmBtn.isEnabled = ready
+            confirmBtn.alpha = if (ready) 1f else 0.45f
+        }
+
+        val bottomBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xCC000000.toInt())
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
+            background = roundedWithBorder(GLASS_BAR_FILL, GLASS_BAR_BORDER, 22, activity)
+            elevation = activity.dp(8).toFloat()
+            val hPad = activity.dp(10)
+            val vPad = activity.dp(8)
+            setPadding(hPad, vPad, hPad, vPad)
 
-            addView(barButton(activity, "取消") {
+            val cancelBtn = barButton(activity, "取消", SUBTLE_BUTTON_FILL, 0xFFE4E4E7.toInt(), false) {
                 dialog.dismiss()
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            rotateBtn = barButton(activity, "旋转 90°", SUBTLE_BUTTON_FILL, Color.WHITE, false) {
+                val source = working ?: return@barButton
+                if (busy || source.isRecycled) return@barButton
+                setBusyState(true)
+                val accepted = worker.execute {
+                    val rotated = runCatching { StartupImageProcessor.rotate90(source) }.getOrNull()
+                    main.post {
+                        if (dismissed.get() || !dialog.isShowing) {
+                            if (rotated != null && rotated !== source && !rotated.isRecycled) rotated.recycle()
+                            return@post
+                        }
+                        if (rotated != null) {
+                            working = rotated
+                            cropView.setBitmap(rotated)
+                        } else {
+                            Toast.makeText(activity, "旋转图片失败", Toast.LENGTH_SHORT).show()
+                        }
+                        setBusyState(false)
+                    }
+                }
+                if (!accepted) setBusyState(false)
+            }
+            confirmBtn = barButton(activity, "使用", brandColor, Color.WHITE, true) {
+                val source = working
+                val rect = cropView.cropRectInBitmap()
+                if (busy || rect == null || source == null || source.isRecycled) {
+                    Toast.makeText(activity, "裁剪区域无效", Toast.LENGTH_SHORT).show()
+                    return@barButton
+                }
+                setBusyState(true)
+                val accepted = worker.execute {
+                    val saved = runCatching { StartupImageProcessor.cropAndSave(appContext, source, rect) }.getOrNull()
+                    if (saved != null) {
+                        StartupImageProcessor.pruneOldPicks(appContext, keep = saved)
+                        SettingsRuntime.putString(appContext, SettingIds.KEY_LOCAL_SPLASH_IMAGE_PATH, saved.absolutePath)
+                        SettingsRuntime.putExclusiveSplashToggle(appContext, SettingIds.KEY_LOCAL_SPLASH_IMAGE_ENABLED, true)
+                        FeatureHooks.i("StartupImagePicker: saved custom splash to ${saved.absolutePath}")
+                        StartupImageAutoSync.schedule(appContext)
+                    }
+                    main.post {
+                        if (dismissed.get() || !dialog.isShowing) return@post
+                        if (saved == null) {
+                            setBusyState(false)
+                            Toast.makeText(activity, "保存启动图失败", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(activity, "已设为启动图，正在同步", Toast.LENGTH_SHORT).show()
+                            dialog.dismiss()
+                        }
+                    }
+                }
+                if (!accepted) {
+                    setBusyState(false)
+                    Toast.makeText(activity, "保存未启动，请重试", Toast.LENGTH_SHORT).show()
+                }
+            }
 
-            addView(barButton(activity, "旋转 90°") {
-                onRotate()
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(cancelBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
+            addView(rotateBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = activity.dp(8) })
+            addView(confirmBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val barParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM,
+        ).apply {
+            marginStart = activity.dp(14)
+            marginEnd = activity.dp(14)
+            bottomMargin = activity.dp(14)
+        }
+        root.addView(bottomBar, barParams)
 
-            addView(barButton(activity, "使用") {
-                confirm(activity, dialog, cropView, context)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val safe = insets.safeAreaCompat()
+            (bottomBar.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                params.bottomMargin = safe.bottom + activity.dp(14)
+                params.marginStart = safe.left + activity.dp(14)
+                params.marginEnd = safe.right + activity.dp(14)
+                bottomBar.layoutParams = params
+            }
+            cropView.setPadding(safe.left, safe.top + activity.dp(8), safe.right, safe.bottom + activity.dp(84))
+            insets
+        }
+
+        dialog.setContentView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        dialog.setOnDismissListener {
+            dismissed.set(true)
+            working?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+            working = null
+        }
+        dialog.setOnShowListener {
+            dialog.window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.BLACK))
+                setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+                val hostAttrs = activity.window.attributes
+                if (hostAttrs.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) {
+                    addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                if (hostAttrs.screenBrightness in 0f..1f) {
+                    attributes = attributes.apply { screenBrightness = hostAttrs.screenBrightness }
+                }
+                @Suppress("DEPRECATION")
+                run {
+                    statusBarColor = Color.TRANSPARENT
+                    navigationBarColor = Color.TRANSPARENT
+                }
+                allowDisplayCutoutCompat()
+                setDecorFitsSystemWindowsCompat(false)
+                disableSystemBarContrastCompat()
+                applySystemBarsAppearance(light = false)
+            }
+            root.requestApplyInsets()
+        }
+        dialog.setCancelable(true)
+        setBusyState(true)
+        dialog.show()
+
+        val accepted = worker.execute {
+            val decoded = runCatching { StartupImageProcessor.decodeCorrected(appContext, uri) }.getOrNull()
+            main.post {
+                if (dismissed.get() || !dialog.isShowing) {
+                    decoded?.let { if (!it.isRecycled) it.recycle() }
+                    return@post
+                }
+                if (decoded == null) {
+                    Toast.makeText(activity, "无法读取该图片", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                    return@post
+                }
+                working = decoded
+                cropView.setBitmap(decoded)
+                setBusyState(false)
+            }
+        }
+        if (!accepted) {
+            Toast.makeText(activity, "无法读取该图片", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun confirm(
-        activity: Activity,
-        dialog: Dialog,
-        cropView: StartupCropView,
-        context: android.content.Context,
-    ) {
-        val rect = cropView.cropRectInBitmap()
-        val supplier = cropView.tag as? () -> Bitmap
-        val source = supplier?.invoke()
-        if (rect == null || source == null || source.isRecycled) {
-            Toast.makeText(activity, "裁剪区域无效", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val saved = StartupImageProcessor.cropAndSave(context, source, rect)
-        if (saved == null) {
-            Toast.makeText(activity, "保存启动图失败", Toast.LENGTH_SHORT).show()
-            return
-        }
-        StartupImageProcessor.pruneOldPicks(context, keep = saved)
-        // 落地到相册图专用键（与手填直链、官方分离），并互斥开启相册启动图开关（自动关另两个源）。
-        SettingsRuntime.putString(context, SettingIds.KEY_LOCAL_SPLASH_IMAGE_PATH, saved.absolutePath)
-        SettingsRuntime.putExclusiveSplashToggle(context, SettingIds.KEY_LOCAL_SPLASH_IMAGE_ENABLED, true)
-        FeatureHooks.i("StartupImagePicker: saved custom splash to ${saved.absolutePath}")
-        Toast.makeText(activity, "已设为启动图，正在同步", Toast.LENGTH_SHORT).show()
-        StartupImageAutoSync.schedule(context)
-        dialog.dismiss()
-    }
-
-    private fun barButton(activity: Activity, text: String, onClick: () -> Unit): TextView {
-        return TextView(activity).apply {
+    private fun barButton(
+        context: Context,
+        text: String,
+        fillColor: Int,
+        textColor: Int,
+        bold: Boolean,
+        onClick: () -> Unit,
+    ): TextView {
+        return TextView(context).apply {
             this.text = text
-            setTextColor(Color.WHITE)
-            textSize = 15f
+            setTextColor(textColor)
+            textSize = 14f
+            if (bold) typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            val v = (10 * resources.displayMetrics.density).toInt()
-            setPadding(0, v, 0, v)
+            minHeight = context.dp(42)
+            background = rounded(fillColor, 14, context)
+            setPadding(context.dp(10), context.dp(10), context.dp(10), context.dp(10))
             isClickable = true
+            setPressedAlpha()
             setOnClickListener { onClick() }
         }
     }

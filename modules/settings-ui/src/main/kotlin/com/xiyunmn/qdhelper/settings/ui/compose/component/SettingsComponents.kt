@@ -16,12 +16,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.painterResource
 import com.composables.icons.lucide.R as Lucide
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
 
 @Composable
 internal fun SettingLine(
@@ -45,8 +46,8 @@ internal fun SettingLine(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(title, Modifier.weight(1f, fill = false), fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Medium)
-                if (!badge.isNullOrEmpty()) Surface(color = badgeColor?.copy(alpha = .12f) ?: MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(5.dp)) {
-                    Text(badge, Modifier.padding(horizontal = 5.dp, vertical = 2.dp), fontSize = 10.sp, color = badgeColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!badge.isNullOrEmpty()) Surface(color = badgeColor?.copy(alpha = .12f) ?: MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(6.dp)) {
+                    Text(badge, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = badgeColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (!summary.isNullOrBlank()) {
@@ -69,8 +70,9 @@ internal fun SectionLabel(text: String) {
 internal fun Modifier.settingsFocusHighlight(focused: Boolean): Modifier {
     val colors = MaterialTheme.colorScheme
     val tint = colors.primary
+    val night = LocalModuleNightMode.current
     val opacity = animateFloatAsState(
-        targetValue = if (focused) (if (colors.surface.luminance() < .5f) .07f else .035f) else 0f,
+        targetValue = if (focused) (if (night) .07f else .035f) else 0f,
         animationSpec = tween(if (focused) 140 else 420, easing = LinearOutSlowInEasing),
         label = "setting-focus-opacity",
     )
@@ -98,7 +100,7 @@ internal fun IconTile(id: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun Chevron() { ConsoleIcon("next", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant) }
 
-/** Packaged Lucide vectors. One icon per category/action; no fabricated host artwork. */
+/** Packaged Lucide vectors. One dedicated icon per category, group, and action. */
 @Composable
 internal fun ConsoleIcon(id: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
     val drawable = when (id) {
@@ -116,24 +118,53 @@ internal fun ConsoleIcon(id: String, modifier: Modifier = Modifier, color: Color
         "close" -> Lucide.drawable.lucide_ic_x
         "more" -> Lucide.drawable.lucide_ic_ellipsis_vertical
         "restart" -> Lucide.drawable.lucide_ic_rotate_cw
+        "reset-page" -> Lucide.drawable.lucide_ic_rotate_ccw
+        "reset-all" -> Lucide.drawable.lucide_ic_archive_restore
+        // Top-level categories & dedicated destinations
+        "power" -> Lucide.drawable.lucide_ic_power
         "reading" -> Lucide.drawable.lucide_ic_book_open
-        "fonts" -> Lucide.drawable.lucide_ic_type
         "interface", "mine", "selection", "detail-layout" -> Lucide.drawable.lucide_ic_panels_top_left
+        "content" -> Lucide.drawable.lucide_ic_list_filter
+        "account" -> Lucide.drawable.lucide_ic_workflow
+        "privacy" -> Lucide.drawable.lucide_ic_shield
+        "tools" -> Lucide.drawable.lucide_ic_wrench
+        "shield" -> Lucide.drawable.lucide_ic_book_x
+        "shield-yaml" -> Lucide.drawable.lucide_ic_file_code
+        "book-shield.stats" -> Lucide.drawable.lucide_ic_chart_column
         "page-customization" -> Lucide.drawable.lucide_ic_layout_template
+        "glass" -> Lucide.drawable.lucide_ic_rectangle_horizontal
+        "fonts" -> Lucide.drawable.lucide_ic_type
+        "font-library" -> Lucide.drawable.lucide_ic_book_type
+        "font-effects" -> Lucide.drawable.lucide_ic_sliders_horizontal
+        "backup" -> Lucide.drawable.lucide_ic_file_output
+        "probes" -> Lucide.drawable.lucide_ic_file_search
+        "cookie" -> Lucide.drawable.lucide_ic_key_round
+        "resolver" -> Lucide.drawable.lucide_ic_scan_line
         "about" -> Lucide.drawable.lucide_ic_info
         "about.repository" -> Lucide.drawable.lucide_ic_github
         "about.author" -> Lucide.drawable.lucide_ic_user_round
-        "account" -> Lucide.drawable.lucide_ic_workflow
-        "privacy" -> Lucide.drawable.lucide_ic_shield
-        "shield" -> Lucide.drawable.lucide_ic_book_x
-        "content" -> Lucide.drawable.lucide_ic_list_filter
-        "book-shield.stats" -> Lucide.drawable.lucide_ic_chart_column
-        "power" -> Lucide.drawable.lucide_ic_power
-        "resolver" -> Lucide.drawable.lucide_ic_scan_line
-        "probes" -> Lucide.drawable.lucide_ic_file_search
-        "backup" -> Lucide.drawable.lucide_ic_file_output
-        "cookie" -> Lucide.drawable.lucide_ic_key_round
-        "glass" -> Lucide.drawable.lucide_ic_rectangle_horizontal
+        // Dedicated section-group icons (also used by search result tiles)
+        "group:reader-clean", "reader-clean" -> Lucide.drawable.lucide_ic_sparkles
+        "group:copy" -> Lucide.drawable.lucide_ic_copy
+        "group:background", "background" -> Lucide.drawable.lucide_ic_palette
+        "group:fonts" -> Lucide.drawable.lucide_ic_type
+        "group:splash", "splash" -> Lucide.drawable.lucide_ic_wallpaper
+        "group:bookshelf", "bookshelf" -> Lucide.drawable.lucide_ic_library_big
+        "group:navigation", "navigation" -> Lucide.drawable.lucide_ic_panel_bottom
+        "group:detail-tools", "detail-tools" -> Lucide.drawable.lucide_ic_book_open_text
+        "group:profile", "profile" -> Lucide.drawable.lucide_ic_contact_round
+        "group:images", "images" -> Lucide.drawable.lucide_ic_images
+        "group:cards", "cards" -> Lucide.drawable.lucide_ic_swatch_book
+        "group:media-export", "media-export" -> Lucide.drawable.lucide_ic_download
+        "group:automation", "automation" -> Lucide.drawable.lucide_ic_calendar_check
+        "group:read-time", "read-time" -> Lucide.drawable.lucide_ic_clock
+        "group:welfare", "welfare" -> Lucide.drawable.lucide_ic_gift
+        "group:lookup", "lookup" -> Lucide.drawable.lucide_ic_user_search
+        "group:reports", "reports" -> Lucide.drawable.lucide_ic_radar
+        "group:dns", "dns" -> Lucide.drawable.lucide_ic_globe
+        "group:dialogs", "dialogs" -> Lucide.drawable.lucide_ic_bell_off
+        "group:probes" -> Lucide.drawable.lucide_ic_file_search
+        "maintenance:clear", "maintenance" -> Lucide.drawable.lucide_ic_brush_cleaning
         else -> Lucide.drawable.lucide_ic_settings_2
     }
     Icon(painterResource(drawable), contentDescription = null, modifier = modifier.size(24.dp), tint = color)

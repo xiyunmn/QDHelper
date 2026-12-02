@@ -15,8 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
 
 @Composable
 internal fun ConsoleTabs(
@@ -27,6 +29,8 @@ internal fun ConsoleTabs(
 ) {
     if (tabs.isEmpty()) return
     val selectedIndex = tabs.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val accent = semanticColor(SemanticTone.Info)
+    val night = LocalModuleNightMode.current
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow) {
         BoxWithConstraints(Modifier.padding(4.dp)) {
@@ -38,17 +42,17 @@ internal fun ConsoleTabs(
             Box(Modifier.matchParentSize()) {
                 Box(Modifier.offset { IntOffset(indicatorOffset.value.roundToPx(), 0) }
                     .width(tabWidth).fillMaxHeight().clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer))
+                    .background(accent.copy(alpha = if (night) .16f else .10f)))
             }
             Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 tabs.forEachIndexed { index, (id, title) ->
                     val active = selectedIndex == index
                     Tab(active, onClick = { if (selected != id) onSelect(id) },
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)),
-                        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedContentColor = accent,
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = {
-                            Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge,
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium)
                         })
                 }

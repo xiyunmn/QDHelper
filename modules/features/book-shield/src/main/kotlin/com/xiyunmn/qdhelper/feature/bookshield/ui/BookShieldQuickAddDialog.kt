@@ -63,7 +63,7 @@ internal object BookShieldQuickAddDialog {
         var session: QuickShieldSession? = null
         return try {
             current.get()?.close()
-            session = QuickShieldSession(activity, rules, moduleWindowBrightness(source, activity))
+            session = QuickShieldSession(activity, source, rules, moduleWindowBrightness(source, activity))
             current = WeakReference(session)
             session.show()
             session
@@ -99,11 +99,11 @@ internal object BookShieldQuickAddDialog {
     }
 }
 
-internal class QuickShieldSession(val activity: Activity, val rules: List<QuickShieldRule>, brightness: Float) : AutoCloseable {
+internal class QuickShieldSession(val activity: Activity, source: View, val rules: List<QuickShieldRule>, brightness: Float) : AutoCloseable {
     private val owner = ModuleCompositionOwner()
     private val context = ModuleComposeContext.create(activity)
     internal val view = ComposeView(context)
-    internal val dialog = ModuleFloatingWindow(context, brightness)
+    internal val dialog = ModuleFloatingWindow(context, brightness, source)
     private var subscription: AutoCloseable? = null
     private var disposed = false
     var active by mutableStateOf(false)

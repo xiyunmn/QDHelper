@@ -3,6 +3,8 @@ package com.xiyunmn.qdhelper.settings.ui.compose.editor
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,7 +20,9 @@ import androidx.compose.runtime.*
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.xiyunmn.qdhelper.config.SettingsRuntime
 import com.xiyunmn.qdhelper.settings.api.*
@@ -59,6 +63,7 @@ private fun TextEditor(row: SettingsRow, controller: SettingsController) {
     var invalid by remember(row.id, controller.resetRevision.intValue, external) { mutableStateOf(false) }
     val single = when (row) { is SettingsRow.TextInput -> row.singleLine; is SettingsRow.SessionTextInput -> row.singleLine; else -> true }
     val hint = when (row) { is SettingsRow.TextInput -> row.hint; is SettingsRow.SessionTextInput -> row.hint; else -> "" }
+    val focus = LocalFocusManager.current
     Column(Modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(row.summary.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ConsoleTextField(text, { value ->
@@ -72,6 +77,8 @@ private fun TextEditor(row: SettingsRow, controller: SettingsController) {
             }
         }, Modifier.fillMaxWidth().then(if (!single) Modifier.weight(1f) else Modifier),
             label = { Text(row.title) }, placeholder = { Text(hint) }, singleLine = single, isError = invalid, fillHeight = !single,
+            keyboardOptions = if (single) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
+            keyboardActions = if (single) KeyboardActions(onDone = { focus.clearFocus() }) else KeyboardActions.Default,
             supportingText = { Text(if (invalid) "格式不正确；尚未保存此输入" else "修改自动保存") })
     }
 }
@@ -226,7 +233,7 @@ private fun DocumentEditor(row: SettingsRow.DocumentEditor, controller: Settings
     var state by remember { mutableStateOf(row.controller.state(controller.activity)) }
     val editor = remember(row.id) { TextFieldState(state.text) }
     val editResetRevision = remember(row.id) { controller.resetRevision.intValue }
-    var busy by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var externalConfirmation by remember { mutableStateOf(false) }
     val sink = remember(row.id) { SettingsResultSink<SettingsDocumentActionResult>() }
     fun syncDraft() {
@@ -242,7 +249,7 @@ private fun DocumentEditor(row: SettingsRow.DocumentEditor, controller: Settings
     // The controller owns the draft across screens; composing never reloads over unsaved input.
     DisposableEffect(row.id) {
         sink.consumer = { result ->
-            busy = false
+            saving = false
             // Flush input that arrived after the worker finished but before its main-thread reply.
             syncDraft()
             state = row.controller.state(controller.activity)
@@ -255,32 +262,54 @@ private fun DocumentEditor(row: SettingsRow.DocumentEditor, controller: Settings
         }
         onDispose { syncDraft(); sink.close() }
     }
-    fun external() { syncDraft(); busy = true; row.controller.openExternalEditor(controller.activity, sink::deliver) }
+    fun external() {
+        syncDraft()
+        row.controller.openExternalEditor(controller.activity, sink::deliver)
+    }
+    fun save() {
+        if (saving) return
+        syncDraft()
+        saving = true
+        row.controller.save(controller.activity, sink::deliver)
+    }
     // Keep the editor frame fixed. Only its inner text viewport handles IME insets.
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(state.sourceLabel, Modifier.fillMaxWidth().combinedClickable(
-            enabled = state.sourcePath != null, onClick = {}, onLongClickLabel = "复制文件路径",
-            onLongClick = {
-                state.sourcePath?.let { path ->
-                    controller.activity.getSystemService(ClipboardManager::class.java)
-                        ?.let { clipboard ->
-                            clipboard.setPrimaryClip(ClipData.newPlainText("规则文件路径", path))
-                            controller.notify("已复制文件路径")
-                        } ?: controller.notify("无法访问剪贴板")
-                }
-            },
-        ), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (state.dirty) "草稿未保存" else "${state.ruleCount} 条规则", Modifier.weight(1f), color = semanticColor(if (state.dirty) SemanticTone.Warning else SemanticTone.Info), style = MaterialTheme.typography.labelMedium)
-            ConsoleActionButton("外部编辑", { syncDraft(); if (state.dirty) externalConfirmation = true else external() }, enabled = !busy, tone = SemanticTone.Accent)
-            Spacer(Modifier.width(8.dp))
-            // Busy covers both actions; keep the label and row geometry stable for either one.
-            ConsoleActionButton("保存", { syncDraft(); busy = true; row.controller.save(controller.activity, sink::deliver) }, enabled = !busy, tone = SemanticTone.Info)
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                state.sourceLabel,
+                Modifier.weight(1f).combinedClickable(
+                    enabled = state.sourcePath != null, onClick = {}, onLongClickLabel = "复制文件路径",
+                    onLongClick = {
+                        state.sourcePath?.let { path ->
+                            controller.activity.getSystemService(ClipboardManager::class.java)
+                                ?.let { clipboard ->
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("规则文件路径", path))
+                                    controller.notify("已复制文件路径")
+                                } ?: controller.notify("无法访问剪贴板")
+                        }
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                if (state.dirty) "草稿未保存" else "${state.ruleCount} 条规则",
+                color = semanticColor(if (state.dirty) SemanticTone.Warning else SemanticTone.Info),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        ConsoleActionGrid(2) { index, modifier ->
+            if (index == 0) {
+                ConsoleActionButton("外部编辑", { syncDraft(); if (state.dirty) externalConfirmation = true else external() },
+                    modifier, style = ConsoleButtonStyle.Secondary)
+            } else {
+                ConsoleActionButton("保存", ::save, modifier, style = ConsoleButtonStyle.Primary)
+            }
         }
         state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        Text("保存后校验规则；无效内容不会替换正在生效的规则。", style = MaterialTheme.typography.bodySmall)
+        Text("保存后校验规则；无效内容不会替换正在生效的规则。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ConsoleDocumentField(editor, Modifier.fillMaxWidth().weight(1f).padding(bottom = 12.dp),
-            enabled = !busy, syntax = rememberYamlHighlight(editor.text.toString()))
+            syntax = rememberYamlHighlight(editor.text.toString()))
     }
     if (externalConfirmation) ConsoleConfirmationDialog("打开外部编辑器？", "当前草稿将交给外部编辑器。返回后会校验修改，并更新规则文件。", "继续",
         onConfirm = { externalConfirmation = false; external() }, onDismiss = { externalConfirmation = false })

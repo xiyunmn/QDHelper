@@ -22,6 +22,7 @@ internal class SettingsEntry(
     val fontEffectDrafts = mutableStateMapOf<FontEffectScope, FontEffectSettings>()
     var focusRow by mutableStateOf(focus)
     var focusChoice by mutableStateOf<String?>(null)
+    var returnSearchQuery by mutableStateOf<String?>(null)
     var consumeBack: (() -> Boolean)? = null
 }
 

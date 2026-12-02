@@ -55,7 +55,7 @@ object FreeCopyDialog {
             val brightness = copyBrightness(source, activity)
             val snapshot = if (content is Spanned) SpannedString(content) else content.toString()
             current.get()?.close()
-            session = CopyDialogSession(activity, snapshot, title, brightness, reportError)
+            session = CopyDialogSession(activity, source, snapshot, title, brightness, reportError)
             current = WeakReference(session)
             session.registration = checkNotNull(register) { "Free copy runtime is not configured" }(session)
             beforeShow()
@@ -89,6 +89,7 @@ internal fun copyBrightness(source: View, activity: Activity): Float = moduleWin
 
 internal class CopyDialogSession(
     override val activity: Activity,
+    source: View,
     private val content: CharSequence,
     private val title: String,
     private val brightness: Float,
@@ -97,7 +98,7 @@ internal class CopyDialogSession(
     private val context = ModuleComposeContext.create(activity)
     private val owner = ModuleCompositionOwner()
     internal val view = ComposeView(context)
-    internal val dialog = ModuleFloatingWindow(context, brightness)
+    internal val dialog = ModuleFloatingWindow(context, brightness, source)
     internal var registration: AutoCloseable? = null
     private var disposed = false
     internal var active by mutableStateOf(false)

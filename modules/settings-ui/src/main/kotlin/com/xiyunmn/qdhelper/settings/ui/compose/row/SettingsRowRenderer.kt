@@ -26,10 +26,16 @@ internal fun SettingsRowRenderer(row: SettingsRow, controller: SettingsControlle
     val meta = controller.catalog.metadata.getValue(row.id)
     val mode = SettingsApplyPolicy.mode(row)
     val badge = listOf(meta.risk.label, if (mode == com.xiyunmn.qdhelper.settings.ui.compose.presentation.ApplyMode.HostRestart) mode.label else "").filter(String::isNotBlank).joinToString(" · ")
-    val riskColor = if (meta.risk in setOf(com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.HighRisk, com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.Attention, com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.Experimental)) {
-        semanticColor(SemanticTone.Warning)
-    } else if (meta.risk == com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.Diagnostic) semanticColor(SemanticTone.Info)
-    else if (mode == com.xiyunmn.qdhelper.settings.ui.compose.presentation.ApplyMode.HostRestart) semanticColor(SemanticTone.Warning) else null
+    val riskColor = when {
+        meta.risk == com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.HighRisk -> semanticColor(SemanticTone.Error)
+        meta.risk in setOf(
+            com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.Attention,
+            com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.Experimental,
+        ) -> semanticColor(SemanticTone.Warning)
+        meta.risk == com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingRisk.Diagnostic -> semanticColor(SemanticTone.Info)
+        mode == com.xiyunmn.qdhelper.settings.ui.compose.presentation.ApplyMode.HostRestart -> semanticColor(SemanticTone.Warning)
+        else -> null
+    }
     if (row is SettingsRow.OrderedChoice || row is SettingsRow.ParagraphOrder) {
         val entry = LocalSettingsEntry.current
         val expanded = entry.expanded[row.id] == true
@@ -48,9 +54,15 @@ internal fun SettingsRowRenderer(row: SettingsRow, controller: SettingsControlle
             SettingLine(row.title, dependency ?: row.summary, enabled, badge, badgeColor = riskColor)
             FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("1" to "IPv4", "2" to "IPv6", "3" to "双栈").forEach { (value, label) ->
-                    FilterChip(controller.string(row.key) == value, {
-                        if (controller.putString(row.key, value)) row.onChanged?.run(controller.scope, value)
-                    }, { Text(label) }, enabled = enabled)
+                    val selected = controller.string(row.key) == value
+                    FilterChip(
+                        selected = selected,
+                        onClick = { if (controller.putString(row.key, value)) row.onChanged?.run(controller.scope, value) },
+                        label = { Text(label) },
+                        enabled = enabled,
+                        colors = consoleFilterChipColors(),
+                        border = consoleFilterChipBorder(enabled, selected),
+                    )
                 }
             }
         }

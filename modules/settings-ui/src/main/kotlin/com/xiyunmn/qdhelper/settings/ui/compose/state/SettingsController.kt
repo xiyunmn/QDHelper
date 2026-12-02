@@ -7,12 +7,16 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.xiyunmn.qdhelper.config.ConfigRuntime
 import com.xiyunmn.qdhelper.config.SettingCollections
+import com.xiyunmn.qdhelper.config.SettingIds
 import com.xiyunmn.qdhelper.config.SettingsRuntime
 import com.xiyunmn.qdhelper.config.schema.SettingSchemaCatalog
+import com.xiyunmn.qdhelper.host.api.gateway.ResolverStatusSnapshot
 import com.xiyunmn.qdhelper.settings.api.SettingsActionScope
 import com.xiyunmn.qdhelper.settings.api.SettingsPageId
 import com.xiyunmn.qdhelper.settings.api.SettingsRow
@@ -34,6 +38,9 @@ internal class SettingsController(activity: Activity, val catalog: SettingsPrese
     private val values = mutableMapOf<String, MutableState<Any>>()
     val revision = mutableIntStateOf(0)
     val resetRevision = mutableIntStateOf(0)
+    // Session-level cache so DexKit status ring animates once per panel open instead of replaying on scroll/occlusion.
+    var lastResolverSnapshot by mutableStateOf<ResolverStatusSnapshot?>(null)
+    var dexRingAnimatedKey: String? = null
     private var toast: Toast? = null
     val search = SettingsSearchIndex(catalog)
     var closed = false
@@ -131,10 +138,18 @@ internal class SettingsController(activity: Activity, val catalog: SettingsPrese
         val owners = if (all) catalog.sections else catalog.resetActionSections(destination)
         val rowKeys = if (all) emptySet() else catalog.resetRows(destination).flatMap { it.settingKeys }.toSet()
         val extraKeys = owners.flatMap { it.resetKeys }.toSet()
-        val actions = owners.flatMap { it.resetActions.values }
-        val actionResults = actions.map { runCatching { it.reset(app) }.getOrDefault(false) }
-        val keysSaved = if (all) SettingsRuntime.resetDefaults(app, SettingSchemaCatalog.settingKeys.filter { it.scope != com.xiyunmn.qdhelper.config.SettingScope.RUNTIME }.map { it.rawKey }.toSet() + extraKeys)
-            else SettingsRuntime.resetDefaults(app, rowKeys + extraKeys)
+        // Page-level reset only restores switches, parameters, and ordering; imported files and rules remain intact.
+        val actionResults = if (all) {
+            owners.flatMap { it.resetActions.values }.map { runCatching { it.reset(app) }.getOrDefault(false) }
+        } else emptyList()
+        val preservedResourceKeys = setOf(
+            SettingIds.KEY_CUSTOM_READER_FONT_LIST,
+            SettingIds.KEY_LOCAL_SPLASH_IMAGE_PATH,
+        )
+        val keysSaved = if (all) SettingsRuntime.resetDefaults(
+            app,
+            SettingSchemaCatalog.settingKeys.filter { it.scope != com.xiyunmn.qdhelper.config.SettingScope.RUNTIME }.map { it.rawKey }.toSet() + extraKeys,
+        ) else SettingsRuntime.resetDefaults(app, (rowKeys + extraKeys) - preservedResourceKeys)
         val success = actionResults.all { it } && keysSaved
         scope.applyUiSettings()
         notify(if (success) "已恢复默认配置" else "恢复未完成，请检查配置或文件状态")

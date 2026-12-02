@@ -1,31 +1,34 @@
 package com.xiyunmn.qdhelper.settings.ui.compose.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
+import com.xiyunmn.qdhelper.shared.compose.ModuleSemanticTone
+import com.xiyunmn.qdhelper.shared.compose.moduleSemanticColor
 
 internal enum class SemanticTone { Info, Success, Warning, Error, Accent }
 
 @Composable
 internal fun semanticColor(tone: SemanticTone): Color {
-    val dark = MaterialTheme.colorScheme.surface.luminance() < .4f
-    return when (tone) {
-        SemanticTone.Info -> Color(0xFF0065FF)
-        SemanticTone.Success -> if (dark) Color(0xFF20D977) else Color(0xFF009E50)
-        SemanticTone.Warning -> if (dark) Color(0xFFF1CC72) else Color(0xFF896300)
-        SemanticTone.Error -> if (dark) Color(0xFFFF4F70) else Color(0xFFEC2450)
-        SemanticTone.Accent -> if (dark) Color(0xFFB078FF) else Color(0xFF8538EF)
+    val shared = when (tone) {
+        SemanticTone.Info -> ModuleSemanticTone.Info
+        SemanticTone.Success -> ModuleSemanticTone.Success
+        SemanticTone.Warning -> ModuleSemanticTone.Warning
+        SemanticTone.Error -> ModuleSemanticTone.Error
+        SemanticTone.Accent -> ModuleSemanticTone.Accent
     }
+    return moduleSemanticColor(shared)
 }
 
 private val labelPattern = Regex("(?m)^(?=[^\\n:：]*[\\p{L}_])[^\\n:：]{1,22}[：:]")
@@ -82,12 +85,98 @@ internal fun SemanticBadge(label: String, tone: SemanticTone) {
     }
 }
 
+internal enum class ConsoleButtonStyle {
+    Primary,
+    Tool,
+    Secondary,
+    Neutral,
+    Caution,
+    Destructive,
+    DestructiveConfirm,
+}
+
 @Composable
-internal fun ConsoleActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, tone: SemanticTone? = null,
-    icon: String? = null, trailingIcon: String? = null, busy: Boolean = false) {
-    val accent = tone?.let { semanticColor(it) } ?: MaterialTheme.colorScheme.primary
-    FilledTonalButton(onClick, modifier.heightIn(min = 44.dp), enabled = enabled, shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = accent.copy(alpha = .12f), contentColor = accent)) {
+internal fun ConsoleActionButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tone: SemanticTone? = null,
+    style: ConsoleButtonStyle? = null,
+    icon: String? = null,
+    trailingIcon: String? = null,
+    busy: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val night = LocalModuleNightMode.current
+    val resolvedStyle = style ?: when (tone) {
+        SemanticTone.Error -> ConsoleButtonStyle.Destructive
+        SemanticTone.Warning -> ConsoleButtonStyle.Caution
+        SemanticTone.Info -> ConsoleButtonStyle.Tool
+        SemanticTone.Accent -> ConsoleButtonStyle.Secondary
+        SemanticTone.Success -> ConsoleButtonStyle.Tool
+        null -> ConsoleButtonStyle.Primary
+    }
+    val (container, content, border) = when (resolvedStyle) {
+        ConsoleButtonStyle.Primary -> Triple(
+            colors.primary.copy(alpha = if (night) .18f else .10f),
+            colors.primary,
+            BorderStroke(.8.dp, colors.primary.copy(alpha = if (night) .40f else .34f)),
+        )
+        ConsoleButtonStyle.Tool -> {
+            val accent = semanticColor(SemanticTone.Info)
+            Triple(
+                accent.copy(alpha = if (night) .17f else .10f),
+                accent,
+                BorderStroke(.8.dp, accent.copy(alpha = if (night) .40f else .34f)),
+            )
+        }
+        ConsoleButtonStyle.Secondary -> {
+            val accent = if (night) Color(0xFF818CF8) else Color(0xFF4F46E5)
+            Triple(
+                accent.copy(alpha = if (night) .17f else .10f),
+                accent,
+                BorderStroke(.8.dp, accent.copy(alpha = if (night) .40f else .32f)),
+            )
+        }
+        ConsoleButtonStyle.Neutral -> Triple(
+            if (night) Color(0xFF2A2E38) else Color(0xFFEBF0F6),
+            if (night) Color(0xFFE2E8F0) else Color(0xFF334155),
+            BorderStroke(.8.dp, if (night) Color(0xFF94A3B8).copy(alpha = .36f) else Color(0xFF475569).copy(alpha = .25f)),
+        )
+        ConsoleButtonStyle.Caution -> {
+            val accent = semanticColor(SemanticTone.Warning)
+            Triple(
+                accent.copy(alpha = if (night) .16f else .12f),
+                accent,
+                BorderStroke(.8.dp, accent.copy(alpha = if (night) .38f else .34f)),
+            )
+        }
+        ConsoleButtonStyle.Destructive -> {
+            val accent = semanticColor(SemanticTone.Error)
+            Triple(
+                accent.copy(alpha = if (night) .17f else .10f),
+                accent,
+                BorderStroke(.8.dp, accent.copy(alpha = if (night) .40f else .34f)),
+            )
+        }
+        ConsoleButtonStyle.DestructiveConfirm -> Triple(
+            semanticColor(SemanticTone.Error),
+            Color.White,
+            BorderStroke(.8.dp, semanticColor(SemanticTone.Error)),
+        )
+    }
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 44.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        border = border?.takeIf { enabled },
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = container,
+            contentColor = content,
+        ),
+    ) {
         if (busy) {
             CircularProgressIndicator(Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
             Spacer(Modifier.width(6.dp))
@@ -101,4 +190,31 @@ internal fun ConsoleActionButton(label: String, onClick: () -> Unit, modifier: M
             ConsoleIcon(trailingIcon, Modifier.size(16.dp), LocalContentColor.current)
         }
     }
+}
+
+@Composable
+internal fun consoleFilterChipColors(): SelectableChipColors {
+    val colors = MaterialTheme.colorScheme
+    val night = LocalModuleNightMode.current
+    val blue = semanticColor(SemanticTone.Info)
+    return FilterChipDefaults.filterChipColors(
+        selectedContainerColor = blue.copy(alpha = if (night) .16f else .10f),
+        selectedLabelColor = blue,
+        selectedLeadingIconColor = blue,
+        labelColor = colors.onSurfaceVariant,
+    )
+}
+
+@Composable
+internal fun consoleFilterChipBorder(enabled: Boolean, selected: Boolean): BorderStroke {
+    val colors = MaterialTheme.colorScheme
+    val night = LocalModuleNightMode.current
+    val blue = semanticColor(SemanticTone.Info)
+    return FilterChipDefaults.filterChipBorder(
+        enabled = enabled,
+        selected = selected,
+        borderColor = colors.outlineVariant.copy(alpha = if (night) .65f else .85f),
+        selectedBorderColor = blue.copy(alpha = if (night) .42f else .38f),
+        selectedBorderWidth = .8.dp,
+    )
 }

@@ -36,7 +36,7 @@ internal fun FontLibraryItem(item: SettingsManagedListItem, preview: SettingsFon
             .then(if (managing) Modifier.background(colors.primary.copy(alpha = if (selected) .08f else 0f))
                 .toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = onSelected) else Modifier)
             .heightIn(min = 64.dp)
-            .padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = if (managing) 14.dp else 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             // The row owns long-press sorting; the grip does not need a separate button gutter.
             Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {

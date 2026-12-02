@@ -1,5 +1,6 @@
 package com.xiyunmn.qdhelper.settings.ui.compose.editor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,15 +10,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiyunmn.qdhelper.settings.api.*
 import com.xiyunmn.qdhelper.settings.ui.compose.component.*
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -94,17 +98,17 @@ internal fun ManagedListEditor(row: SettingsRow.ManagedList, controller: Setting
         Box(Modifier.weight(1f)) {
             ScrollToTopContainer(entry.scroll) {
                 LazyColumn(Modifier.fillMaxSize(), state = entry.scroll,
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = if (managing) 12.dp else 80.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (managing) 12.dp else 80.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item("description") { ConsoleSurface {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("共享字体库作用域", color = semanticColor(SemanticTone.Info), style = MaterialTheme.typography.titleMedium)
                             Text("长按排序，各作用域独立选择。", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 SemanticBadge("阅读正文", SemanticTone.Info)
-                                SemanticBadge("全局常规", SemanticTone.Success)
-                                SemanticBadge("全局强调", SemanticTone.Warning)
+                                SemanticBadge("界面常规", SemanticTone.Success)
+                                SemanticBadge("界面强调", SemanticTone.Warning)
                             }
                         }
                     } }
@@ -119,14 +123,20 @@ internal fun ManagedListEditor(row: SettingsRow.ManagedList, controller: Setting
                             }))
                     }
                     if (loadFailed) item("error") {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("字体库读取失败", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton({ revision++ }) { Text("重试") }
+                        ConsoleSurface {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("字体库读取失败", Modifier.weight(1f), color = semanticColor(SemanticTone.Error), style = MaterialTheme.typography.bodyMedium)
+                                TextButton({ revision++ }) { Text("重试") }
+                            }
                         }
                     }
                     if (items.isEmpty() && !loadFailed) item("empty") {
-                        Text(if (loading) "正在读取字体…" else row.emptyText, Modifier.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ConsoleSurface {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text(if (loading) "正在读取字体…" else row.emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                     items(items, key = { it.key }) { item ->
                         val preview by rememberFontPreview(fonts, item.key, revision)
@@ -149,9 +159,24 @@ internal fun ManagedListEditor(row: SettingsRow.ManagedList, controller: Setting
     }
     delete?.let { target -> ConsoleConfirmationDialog("删除字体？", "删除「${target.title}」并清除使用该字体的角色选择。", "删除",
         onConfirm = {
-            val result = row.controller.delete(controller.activity, target.key)
-            controller.notify(result.message.ifBlank { if (result.success) "已删除" else "删除失败" })
-            revision++; delete = null
+            delete = null
+            deleting = true
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) { row.controller.delete(controller.activity, target.key) }
+                    controller.notify(result.message.ifBlank { if (result.success) "已删除" else "删除失败" })
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    controller.notify("删除失败")
+                } finally {
+                    if (currentCoroutineContext().isActive && !controller.closed) {
+                        deleting = false
+                        revision++
+                        controller.refreshValues()
+                    }
+                }
+            }
         }, onDismiss = { delete = null }, tone = SemanticTone.Error) }
     batch?.takeIf { it.isNotEmpty() }?.let { targets ->
         ConsoleConfirmationDialog("删除所选字体？",
@@ -208,14 +233,37 @@ private fun FontLibraryActions(managing: Boolean, deleting: Boolean, canManage: 
                     line.forEach { label ->
                         val isImport = label == "导入字体"
                         val clear = label == "清除全部字体"
-                        val accent = semanticColor(if (clear) SemanticTone.Error else SemanticTone.Info)
+                        val colors = MaterialTheme.colorScheme
+                        val night = LocalModuleNightMode.current
+                        val btnEnabled = !deleting && (if (isImport || clear) !managing else managing || canManage)
+                        val (container, content, border) = when {
+                            isImport -> Triple(
+                                colors.primary.copy(alpha = if (night) .18f else .10f),
+                                colors.primary,
+                                BorderStroke(.8.dp, colors.primary.copy(alpha = if (night) .40f else .34f)),
+                            )
+                            clear -> {
+                                val err = semanticColor(SemanticTone.Error)
+                                Triple(
+                                    err.copy(alpha = if (night) .17f else .10f),
+                                    err,
+                                    BorderStroke(.8.dp, err.copy(alpha = if (night) .40f else .34f)),
+                                )
+                            }
+                            else -> Triple(
+                                if (night) Color(0xFF2A2E38) else Color(0xFFEBF0F6),
+                                if (night) Color(0xFFE2E8F0) else Color(0xFF334155),
+                                BorderStroke(.8.dp, if (night) Color(0xFF94A3B8).copy(alpha = .36f) else Color(0xFF475569).copy(alpha = .25f)),
+                            )
+                        }
                         FilledTonalButton(
                             onClick = if (isImport) onImport else if (clear) ({ onClear?.invoke() }) else ({ onManage?.invoke() }),
                             modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp),
-                            enabled = !deleting && (if (isImport || clear) !managing else managing || canManage),
+                            enabled = btnEnabled,
+                            border = border?.takeIf { btnEnabled },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = accent.copy(alpha = .12f), contentColor = accent),
-                        ) { Text(label, fontSize = 13.sp, maxLines = 1) }
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = container, contentColor = content),
+                        ) { Text(label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }
@@ -239,14 +287,17 @@ private fun FontBatchBar(total: Int, selected: Int, deleting: Boolean, onSelectA
         ConsoleActionButton(if (deleting) "正在删除…" else "删除所选（$selected）", onDelete, modifier,
             enabled = !deleting && selected > 0, tone = SemanticTone.Error, busy = deleting)
     }
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (maxWidth < 300.dp * scale) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                selectAll(Modifier.fillMaxWidth())
-                remove(Modifier.fillMaxWidth())
-            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                selectAll(Modifier.weight(1f))
-                remove(Modifier)
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 4.dp) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (maxWidth < 300.dp * scale) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    selectAll(Modifier.fillMaxWidth())
+                    remove(Modifier.fillMaxWidth())
+                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    selectAll(Modifier.weight(1f))
+                    remove(Modifier)
+                }
             }
         }
     }

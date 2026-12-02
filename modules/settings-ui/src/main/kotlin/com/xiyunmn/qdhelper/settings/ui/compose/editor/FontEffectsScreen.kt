@@ -164,20 +164,31 @@ internal fun FontEffectsScreen(fonts: SettingsFontEffectsController, controller:
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ConsoleActionButton("恢复默认", {
-                dismissKeyboard()
-                drafts[selected] = FontEffectSettings()
-                resetVersion++
-                inputErrors.clear()
-            }, Modifier.weight(1f), enabled = !loading && !saving && source != null)
-            Button(onClick = ::apply, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                shape = RoundedCornerShape(12.dp),
-                enabled = changed && !loading && !failed && !saving && inputErrors.values.none { it } &&
-                    (source?.available == true || values == FontEffectSettings())) {
-                if (saving) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Text("应用")
+        Surface(color = colors.surfaceContainerLow, shadowElevation = 4.dp) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = .35f))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    ConsoleActionGrid(2) { index, modifier ->
+                        if (index == 0) {
+                            ConsoleActionButton("恢复默认", {
+                                dismissKeyboard()
+                                drafts[selected] = FontEffectSettings()
+                                resetVersion++
+                                inputErrors.clear()
+                            }, modifier, enabled = !loading && !saving && source != null, style = ConsoleButtonStyle.Neutral)
+                        } else {
+                            ConsoleActionButton(
+                                label = "应用",
+                                onClick = ::apply,
+                                modifier = modifier,
+                                enabled = changed && !loading && !failed && !saving && inputErrors.values.none { it } &&
+                                    (source?.available == true || values == FontEffectSettings()),
+                                style = ConsoleButtonStyle.Primary,
+                                busy = saving,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -257,7 +268,7 @@ private fun FontEffectParameter(title: String, value: Int, range: IntRange, enab
                 error = number == null
                 invalid(error)
                 if (number != null) changed(number)
-            }, Modifier.width(if (decimal) 96.dp else 88.dp).semantics { contentDescription = title },
+            }, Modifier.widthIn(min = if (decimal) 104.dp else 96.dp, max = 148.dp).semantics { contentDescription = title },
                 singleLine = true, enabled = enabled, isError = error,
                 trailingIcon = if (suffix.isEmpty()) null else ({ Text(suffix, fontSize = 12.sp) }),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center),

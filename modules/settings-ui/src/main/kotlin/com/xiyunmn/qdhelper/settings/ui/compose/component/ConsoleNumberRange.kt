@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -22,15 +23,31 @@ internal fun ConsoleNumberRange(
     firstPlaceholder: String? = null, lastPlaceholder: String? = null,
 ) {
     val focus = LocalFocusManager.current
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ConsoleTextField(first, onFirstChange, Modifier.weight(1f), enabled = enabled, isError = isError,
-            label = { Text(firstLabel) }, placeholder = firstPlaceholder?.let { { Text(it) } }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
-        ConsoleTextField(last, onLastChange, Modifier.weight(1f), enabled = enabled, isError = isError,
-            label = { Text(lastLabel) }, placeholder = lastPlaceholder?.let { { Text(it) } }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 260.dp * LocalDensity.current.fontScale
+        if (stacked) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ConsoleTextField(first, onFirstChange, Modifier.fillMaxWidth(), enabled = enabled, isError = isError,
+                    label = { Text(firstLabel) }, placeholder = firstPlaceholder?.let { { Text(it) } }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
+                ConsoleTextField(last, onLastChange, Modifier.fillMaxWidth(), enabled = enabled, isError = isError,
+                    label = { Text(lastLabel) }, placeholder = lastPlaceholder?.let { { Text(it) } }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ConsoleTextField(first, onFirstChange, Modifier.weight(1f), enabled = enabled, isError = isError,
+                    label = { Text(firstLabel) }, placeholder = firstPlaceholder?.let { { Text(it) } }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
+                ConsoleTextField(last, onLastChange, Modifier.weight(1f), enabled = enabled, isError = isError,
+                    label = { Text(lastLabel) }, placeholder = lastPlaceholder?.let { { Text(it) } }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+            }
+        }
     }
 }

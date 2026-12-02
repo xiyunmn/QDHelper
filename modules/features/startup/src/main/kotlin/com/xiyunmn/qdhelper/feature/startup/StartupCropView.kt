@@ -168,7 +168,9 @@ internal class StartupCropView(context: Context) : View(context) {
                 lastY = event.y
                 activeCorner = hitCorner(event.x, event.y)
                 draggingBody = activeCorner == Corner.NONE && cropRect.contains(event.x, event.y)
-                return activeCorner != Corner.NONE || draggingBody
+                val handled = activeCorner != Corner.NONE || draggingBody
+                if (handled) parent?.requestDisallowInterceptTouchEvent(true)
+                return handled
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - lastX
@@ -189,10 +191,16 @@ internal class StartupCropView(context: Context) : View(context) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 activeCorner = Corner.NONE
                 draggingBody = false
+                if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
                 return true
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 
     private fun hitCorner(x: Float, y: Float): Corner {
@@ -220,41 +228,58 @@ internal class StartupCropView(context: Context) : View(context) {
     }
 
     /**
-     * 以对角为锚点缩放，宽随高按 9:20 联动，限制在图片内且不小于 [minCropSize]。
+     * 以对角为锚点缩放，宽随高按 9:20 联动，贴边 clamp 到图片边界且不小于 [minCropSize]。
      */
     private fun resizeCorner(dx: Float, dy: Float) {
-        // 以高度变化为主驱动（竖版），宽度按比例回算。
-        val newRect = RectF(cropRect)
+        val ratio = aspectW / aspectH
+        val minH = maxOf(minCropSize, minCropSize / ratio)
+        val anchorX: Float
+        val anchorY: Float
+        val desiredH: Float
+        val maxHByY: Float
+        val maxWByX: Float
         when (activeCorner) {
             Corner.TL -> {
-                newRect.top += dy
-                newRect.left = newRect.right - (newRect.bottom - newRect.top) * aspectW / aspectH
+                anchorX = cropRect.right
+                anchorY = cropRect.bottom
+                desiredH = (cropRect.height() - dy)
+                maxHByY = anchorY - imageRect.top
+                maxWByX = anchorX - imageRect.left
             }
             Corner.TR -> {
-                newRect.top += dy
-                newRect.right = newRect.left + (newRect.bottom - newRect.top) * aspectW / aspectH
+                anchorX = cropRect.left
+                anchorY = cropRect.bottom
+                desiredH = (cropRect.height() - dy)
+                maxHByY = anchorY - imageRect.top
+                maxWByX = imageRect.right - anchorX
             }
             Corner.BL -> {
-                newRect.bottom += dy
-                newRect.left = newRect.right - (newRect.bottom - newRect.top) * aspectW / aspectH
+                anchorX = cropRect.right
+                anchorY = cropRect.top
+                desiredH = (cropRect.height() + dy)
+                maxHByY = imageRect.bottom - anchorY
+                maxWByX = anchorX - imageRect.left
             }
             Corner.BR -> {
-                newRect.bottom += dy
-                newRect.right = newRect.left + (newRect.bottom - newRect.top) * aspectW / aspectH
+                anchorX = cropRect.left
+                anchorY = cropRect.top
+                desiredH = (cropRect.height() + dy)
+                maxHByY = imageRect.bottom - anchorY
+                maxWByX = imageRect.right - anchorX
             }
             Corner.NONE -> return
         }
-        val h = newRect.bottom - newRect.top
-        val w = newRect.right - newRect.left
-        if (h < minCropSize || w < minCropSize) {
-            return
+        val maxH = min(maxHByY, maxWByX / ratio)
+        if (maxH < minH) return
+        val clampedH = desiredH.coerceIn(minH, maxH)
+        val clampedW = clampedH * ratio
+        when (activeCorner) {
+            Corner.TL -> cropRect.set(anchorX - clampedW, anchorY - clampedH, anchorX, anchorY)
+            Corner.TR -> cropRect.set(anchorX, anchorY - clampedH, anchorX + clampedW, anchorY)
+            Corner.BL -> cropRect.set(anchorX - clampedW, anchorY, anchorX, anchorY + clampedH)
+            Corner.BR -> cropRect.set(anchorX, anchorY, anchorX + clampedW, anchorY + clampedH)
+            Corner.NONE -> Unit
         }
-        if (newRect.left < imageRect.left || newRect.top < imageRect.top ||
-            newRect.right > imageRect.right || newRect.bottom > imageRect.bottom
-        ) {
-            return
-        }
-        cropRect.set(newRect)
     }
 
     private fun dp(value: Float): Float {

@@ -88,10 +88,6 @@ object ReadTimeSettingsContribution : SettingsContribution {
                     actionText = "查询",
                     keywords = setOf("云端", "核对"),
                 ),
-                SettingsRow.Hint(
-                    id = "read_time.hint",
-                    text = "倍率可设为0.1～2.5倍，修改即时生效；关闭后，新记录恢复真实时长。\n本地显示统计当前账号的原始时长，云端时长以起点返回为准，查询需联网。\n如果起点认可的时长较少，实际倍率会自动降低；手动调整可重新设定，后续仍可能自动下调。\n上报记录保留今日最近50条，方便核对实际增加的时长。",
-                ),
             ),
         ),
     )
