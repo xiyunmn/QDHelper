@@ -34,7 +34,7 @@ internal fun ConsoleConfirmationDialog(
             val night = LocalModuleNightMode.current
             val stacked = maxWidth < 280.dp * LocalDensity.current.fontScale
             val confirmStyle = when (tone) {
-                SemanticTone.Error -> ConsoleButtonStyle.DestructiveConfirm
+                SemanticTone.Error -> ConsoleButtonStyle.Destructive
                 SemanticTone.Warning -> ConsoleButtonStyle.Caution
                 SemanticTone.Info -> ConsoleButtonStyle.Tool
                 else -> ConsoleButtonStyle.Primary

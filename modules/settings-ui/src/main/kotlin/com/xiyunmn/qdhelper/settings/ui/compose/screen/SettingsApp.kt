@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,21 +19,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xiyunmn.qdhelper.settings.api.SettingsRow
 import com.xiyunmn.qdhelper.settings.ui.compose.component.*
 import com.xiyunmn.qdhelper.settings.ui.compose.editor.*
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.SettingsSearchResult
+import com.xiyunmn.qdhelper.settings.ui.compose.navigation.SettingsSearchStore
 import com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingsApplyPolicy
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
 import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -46,10 +53,23 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     var searching by remember { mutableStateOf(false) }
     var autoFocusSearch by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var searchStoreRevision by remember { mutableIntStateOf(0) }
     var actionConfirmation by remember { mutableStateOf<SettingsRow.Action?>(null) }
     var pendingExpanded by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     val searchListState = remember { LazyListState() }
+    fun recordSearch(term: String) {
+        val cleaned = term.trim()
+        if (cleaned.isEmpty()) return
+        SettingsSearchStore.record(controller.activity.applicationContext, cleaned)
+        searchStoreRevision++
+    }
+    LaunchedEffect(searching, query) {
+        val cleaned = query.trim()
+        if (!searching || cleaned.isEmpty()) return@LaunchedEffect
+        delay(800)
+        recordSearch(cleaned)
+    }
     val focusManager = LocalFocusManager.current
     val selections = remember { SettingsSelections() }
     val keyboardVisible = rememberUpdatedState(WindowInsets.isImeVisible)
@@ -72,6 +92,7 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
         searching = true
     }
     fun exitSearch() {
+        if (query.isNotBlank()) recordSearch(query)
         searching = false
         autoFocusSearch = false
         query = ""
@@ -79,13 +100,20 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     }
     fun openSearchResult(result: SettingsSearchResult) {
         val currentQuery = query
+        if (currentQuery.isNotBlank()) recordSearch(currentQuery)
+        SettingsSearchStore.recordResult(controller.activity.applicationContext, result)
+        searchStoreRevision++
         val beforeSize = navigator.stack.size
         searching = false
         autoFocusSearch = false
         focusManager.clearFocus()
-        val row = controller.catalog.rows.getValue(result.rowId)
-        if (result.subTarget != null && row is SettingsRow.ParagraphOrder) controller.openRow(row, result.subTarget)
-        else controller.openDestination(result.destination, row.id)
+        if (result.isCategory || result.rowId.isEmpty()) {
+            controller.openDestination(result.destination)
+        } else {
+            val row = controller.catalog.rows.getValue(result.rowId)
+            if (result.subTarget != null && row is SettingsRow.ParagraphOrder) controller.openRow(row, result.subTarget)
+            else controller.openDestination(result.destination, row.id)
+        }
         if (navigator.stack.size > beforeSize) {
             navigator.current.returnSearchQuery = currentQuery
         } else {
@@ -156,8 +184,16 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
                             placeholder = { Text("搜索设置、功能或关键词", style = MaterialTheme.typography.bodyMedium) },
                             leadingIcon = { ConsoleIcon("search", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant) },
                             trailingIcon = {
-                                if (query.isNotEmpty()) ConsoleIconButton("close", "清空搜索") { query = "" }
+                                if (query.isNotEmpty()) ConsoleIconButton("close", "清空搜索") {
+                                    recordSearch(query)
+                                    query = ""
+                                }
                             },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                if (query.isNotBlank()) recordSearch(query)
+                                focusManager.clearFocus()
+                            }),
                         )
                     }
                 }
@@ -293,8 +329,21 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
                 SearchScreen(
                     controller = controller,
                     query = query,
+                    storeRevision = searchStoreRevision,
                     listState = searchListState,
                     onQueryChange = { query = it },
+                    onPickSuggestion = { term ->
+                        recordSearch(term)
+                        query = term
+                    },
+                    onClearHistory = {
+                        SettingsSearchStore.clearHistory(controller.activity.applicationContext)
+                        searchStoreRevision++
+                    },
+                    onClearRecentResults = {
+                        SettingsSearchStore.clearRecentResults(controller.activity.applicationContext)
+                        searchStoreRevision++
+                    },
                     select = ::openSearchResult,
                 )
             } else AnimatedContent(entry, modifier = Modifier.fillMaxSize(), transitionSpec = {
@@ -343,58 +392,109 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchScreen(
     controller: SettingsController,
     query: String,
+    storeRevision: Int,
     listState: LazyListState,
     onQueryChange: (String) -> Unit,
+    onPickSuggestion: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onClearRecentResults: () -> Unit,
     select: (SettingsSearchResult) -> Unit,
 ) {
     val results = remember(query) { controller.search.search(query) }
-    val quickKeywords = remember {
-        listOf(
-            "玻璃" to "interface",
-            "字体" to "reading",
-            "屏蔽" to "shield",
-            "签到" to "account",
-            "导出" to "content",
-            "DexKit" to "resolver",
-        )
+    val suggestions = remember(controller.catalog, storeRevision) {
+        SettingsSearchStore.load(controller.activity.applicationContext, controller.catalog)
     }
+    val colors = MaterialTheme.colorScheme
+    val accent = semanticColor(SemanticTone.Info)
     ScrollToTopContainer(listState, Modifier.imePadding()) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (query.isBlank()) {
-                item("quick") {
-                    ConsoleSurface {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("常用关键词", style = MaterialTheme.typography.titleSmall)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                quickKeywords.forEach { (keyword, category) ->
-                                    val accent = categoryAccent(category)
-                                    Surface(
-                                        onClick = { onQueryChange(keyword) },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = accent.copy(alpha = .12f),
-                                        border = BorderStroke(.5.dp, accent.copy(alpha = .28f)),
-                                    ) {
-                                        Text(
-                                            keyword,
-                                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = accent,
-                                        )
+                if (suggestions.history.isNotEmpty()) {
+                    item("history") {
+                        ConsoleSurface {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("搜索历史", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "清空",
+                                        Modifier.clickable(onClick = onClearHistory).padding(horizontal = 4.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                }
+                                BoundedChipFlow(maxLines = 3, horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
+                                    suggestions.history.forEach { term ->
+                                        Surface(
+                                            onClick = { onPickSuggestion(term) },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = accent.copy(alpha = .11f),
+                                            border = BorderStroke(.6.dp, accent.copy(alpha = .28f)),
+                                        ) {
+                                            Text(
+                                                term,
+                                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = accent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                if (suggestions.recentResults.isNotEmpty()) {
+                    item("recent-results-header") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("历史搜索结果", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "清空",
+                                Modifier.clickable(onClick = onClearRecentResults).padding(horizontal = 4.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(
+                        suggestions.recentResults,
+                        key = { "recent:${it.isCategory}:${it.destination}:${it.rowId}:${it.title}:${it.subTarget}" },
+                    ) { result ->
+                        SearchResultCard(result, "", onClick = { select(result) })
+                    }
+                }
+                if (suggestions.history.isEmpty() && suggestions.recentResults.isEmpty()) {
+                    item("search-hint") {
+                        ConsoleSurface {
+                            Column(
+                                Modifier.fillMaxWidth().padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text("暂无搜索记录", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "输入功能名称或关键词即可实时搜索设置",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -422,7 +522,7 @@ private fun SearchScreen(
                         }
                     }
                 } else {
-                    items(results, key = { "${it.rowId}:${it.title}:${it.subTarget}" }) { result ->
+                    items(results, key = { "${it.isCategory}:${it.destination}:${it.rowId}:${it.title}:${it.subTarget}" }) { result ->
                         SearchResultCard(result, query, onClick = { select(result) })
                     }
                 }
@@ -433,35 +533,86 @@ private fun SearchScreen(
 
 @Composable
 private fun SearchResultCard(result: SettingsSearchResult, query: String, onClick: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
+    val accent = semanticColor(SemanticTone.Info)
     val terms = remember(query) { query.trim().split(Regex("\\s+")).filter(String::isNotBlank) }
-    val highlightedTitle = remember(result.title, terms, primary) {
-        buildAnnotatedString {
-            append(result.title)
-            val lower = result.title.lowercase()
-            terms.forEach { term ->
-                val target = term.lowercase()
-                var index = lower.indexOf(target)
-                while (index >= 0) {
-                    addStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold), index, index + target.length)
-                    index = lower.indexOf(target, index + target.length)
-                }
+    fun highlight(source: String) = buildAnnotatedString {
+        append(source)
+        val lower = source.lowercase()
+        terms.forEach { term ->
+            val target = term.lowercase()
+            var index = lower.indexOf(target)
+            while (index >= 0) {
+                addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), index, index + target.length)
+                index = lower.indexOf(target, index + target.length)
             }
         }
     }
+    val highlightedTitle = remember(result.title, terms, accent) { highlight(result.title) }
+    val highlightedReason = remember(result.matchReason, terms, accent) { result.matchReason?.let(::highlight) }
     ConsoleSurface {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp)
+            Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 58.dp)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             IconTile(result.destination)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(highlightedTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(highlightedTitle, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (result.isCategory) SemanticBadge("分类", SemanticTone.Info)
+                }
                 Text(result.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (highlightedReason != null) {
+                    Text(highlightedReason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Chevron()
+        }
+    }
+}
+
+/** Flow layout that places only complete chips fitting within [maxLines] rows. */
+@Composable
+private fun BoundedChipFlow(
+    maxLines: Int,
+    horizontalSpacing: Dp,
+    verticalSpacing: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier.fillMaxWidth()) { measurables, constraints ->
+        val hGap = horizontalSpacing.roundToPx()
+        val vGap = verticalSpacing.roundToPx()
+        val maxWidth = constraints.maxWidth
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placed = mutableListOf<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+        var line = 0
+        var x = 0
+        var y = 0
+        var rowHeight = 0
+
+        for (measurable in measurables) {
+            val placeable = measurable.measure(childConstraints)
+            val widthNeeded = if (x == 0) placeable.width else x + hGap + placeable.width
+            if (x > 0 && widthNeeded > maxWidth) {
+                line++
+                if (line >= maxLines) break
+                y += rowHeight + vGap
+                x = 0
+                rowHeight = 0
+            }
+            val posX = if (x == 0) 0 else x + hGap
+            placed += Triple(placeable, posX, y)
+            x = posX + placeable.width
+            if (placeable.height > rowHeight) rowHeight = placeable.height
+        }
+
+        val totalHeight = if (placed.isEmpty()) 0 else y + rowHeight
+        layout(maxWidth, totalHeight) {
+            placed.forEach { (placeable, posX, posY) ->
+                placeable.placeRelative(posX, posY)
+            }
         }
     }
 }

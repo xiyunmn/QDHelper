@@ -84,7 +84,7 @@ private fun TextEditor(row: SettingsRow, controller: SettingsController) {
 }
 
 @Composable
-internal fun ChoiceEditor(row: SettingsRow, controller: SettingsController, scroll: LazyListState = rememberLazyListState(), onNavigate: () -> Unit = {}, modifier: Modifier = Modifier) {
+internal fun ChoiceEditor(row: SettingsRow, controller: SettingsController, scroll: LazyListState = rememberLazyListState(), onNavigate: () -> Unit = {}, modifier: Modifier = Modifier, compact: Boolean = false) {
     val revision = controller.revision.intValue
     // Read external state in composition, not in the cached LazyColumn content builder.
     // The revision must invalidate the snapshot so an open dialog updates after a write.
@@ -93,12 +93,12 @@ internal fun ChoiceEditor(row: SettingsRow, controller: SettingsController, scro
             it.controller.items(controller.activity) to it.controller.selectedKey(controller.activity)
         }
     }
-    LazyColumn(modifier.fillMaxWidth(), state = scroll, contentPadding = PaddingValues(bottom = 12.dp)) {
-        if (!row.summary.isNullOrBlank()) item("description") { Text(row.summary.orEmpty(), Modifier.padding(16.dp),
+    LazyColumn(modifier.fillMaxWidth(), state = scroll, contentPadding = PaddingValues(bottom = if (compact) 8.dp else 12.dp)) {
+        if (!row.summary.isNullOrBlank()) item("description") { Text(row.summary.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 16.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         when (row) {
             is SettingsRow.SingleChoice -> items(row.choices, key = { it.key }) { choice ->
-                SettingLine(choice.title, choice.summary, onClick = { controller.putString(row.key, choice.key) }) {
+                SettingLine(choice.title, choice.summary, compact = compact, onClick = { controller.putString(row.key, choice.key) }) {
                     RadioButton(controller.string(row.key) == choice.key, { controller.putString(row.key, choice.key) })
                 }
             }
@@ -109,7 +109,7 @@ internal fun ChoiceEditor(row: SettingsRow, controller: SettingsController, scro
                     val next = updateSettingsCsvSelection(controller.string(row.key), valid, row.defaultSelected, choice.key, choice.key !in selected)
                     controller.putString(row.key, next.serialized)
                 }
-                SettingLine(choice.title, choice.summary, onClick = ::change) { Checkbox(choice.key in selected, { change() }) }
+                SettingLine(choice.title, choice.summary, compact = compact, onClick = ::change) { Checkbox(choice.key in selected, { change() }) }
             }
             is SettingsRow.DynamicChoice -> {
                 val (options, selected) = checkNotNull(dynamicState)

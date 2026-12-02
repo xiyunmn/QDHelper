@@ -34,3 +34,57 @@ interface SettingsToolController {
     fun read(context: Context): SettingsToolState
     fun execute(activity: Activity, command: String, values: Map<String, String>, result: (SettingsToolResult) -> Unit): AutoCloseable?
 }
+
+data class SettingsReadTimeAuditCounter(
+    val reportedSummary: String,
+    val originalDuration: String,
+    val reportedDuration: String,
+    val extraDuration: String,
+    val multiplierSummary: String,
+)
+
+data class SettingsReadTimeAuditEventItem(
+    val id: String,
+    val title: String,
+    val bookTypeLabel: String,
+    val isAudio: Boolean,
+    val statusLabel: String,
+    val status: SettingsToolStatus,
+    val timeLabel: String,
+    val durationSummary: String,
+    val processSummary: String,
+    val detailLines: List<String>,
+)
+
+data class SettingsReadTimeAuditMetric(
+    val label: String,
+    val value: String,
+    val status: SettingsToolStatus = SettingsToolStatus.Neutral,
+)
+
+data class SettingsReadTimeAuditState(
+    val accountLabel: String,
+    val cloudToday: String,
+    val cloudWeek: String,
+    val cloudReady: Boolean,
+    val cloudHint: String?,
+    val localToday: String,
+    val localTodayMeta: String,
+    val localWeekMeta: String,
+    val verificationBadge: String,
+    val verificationStatus: SettingsToolStatus,
+    val verificationSummary: String,
+    val verificationMetrics: List<SettingsReadTimeAuditMetric> = emptyList(),
+    val verificationNote: String? = null,
+    val multiplierSummary: String,
+    val localDisplaySummary: String,
+    val today: SettingsReadTimeAuditCounter,
+    val session: SettingsReadTimeAuditCounter,
+    val retentionHint: String?,
+    val events: List<SettingsReadTimeAuditEventItem>,
+    val copyText: String,
+)
+
+interface SettingsReadTimeAuditController : SettingsToolController {
+    fun auditState(context: Context): SettingsReadTimeAuditState
+}

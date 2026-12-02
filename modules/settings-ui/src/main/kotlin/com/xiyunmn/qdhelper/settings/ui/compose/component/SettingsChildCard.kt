@@ -23,28 +23,45 @@ internal fun SettingsChildSurface(checked: Boolean = false, bottomPadding: Dp = 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = bottomPadding),
         shape = RoundedCornerShape(14.dp),
-        color = colors.primary.copy(alpha = .07f),
-        border = BorderStroke(.5.dp, if (checked) colors.primary.copy(alpha = .18f) else colors.outlineVariant.copy(alpha = .4f)),
+        color = colors.surfaceContainer,
+        border = BorderStroke(.5.dp, colors.outlineVariant.copy(alpha = if (checked) .55f else .42f)),
         content = content,
+    )
+}
+
+@Composable
+internal fun SettingsChildDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 14.dp),
+        thickness = .5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f),
     )
 }
 
 /** One child-switch presentation, with optional controls beneath the switch row. */
 @Composable
-internal fun ChildToggleSetting(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true, summary: String? = null, badge: String? = null, badgeColor: Color? = null,
-    footer: @Composable (() -> Unit)? = null) {
+internal fun ChildToggleSetting(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    summary: String? = null,
+    badge: String? = null,
+    badgeColor: Color? = null,
+    embedded: Boolean = false,
+    footer: @Composable (() -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
-    SettingsChildSurface(checked) {
+    val body: @Composable () -> Unit = {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else .46f)
                     .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-                    .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                    .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(title, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
                         if (!badge.isNullOrBlank()) Surface(
@@ -61,4 +78,5 @@ internal fun ChildToggleSetting(title: String, checked: Boolean, onCheckedChange
             footer?.invoke()
         }
     }
+    if (embedded) body() else SettingsChildSurface(checked) { body() }
 }

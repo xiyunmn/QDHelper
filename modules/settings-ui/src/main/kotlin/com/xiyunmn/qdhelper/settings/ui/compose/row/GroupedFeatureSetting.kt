@@ -15,27 +15,36 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal val groupedFeatureRows = mapOf(
-    "read_time.multiplier.enabled" to listOf("read_time.multiplier.value", "read_time.local_display.real",
-        "read_time.report_audit", "read_time.cloud_probe"),
+    "read_time.multiplier.enabled" to listOf(
+        "read_time.multiplier.value",
+        "read_time.local_display.real",
+        "read_time.report_audit",
+    ),
 )
 
 @Composable
-internal fun GroupedFeatureSetting(parent: SettingsRow, children: List<SettingsRow>, controller: SettingsController,
-    edit: (SettingsRow) -> Unit) {
+internal fun GroupedFeatureSetting(
+    parent: SettingsRow,
+    children: List<SettingsRow>,
+    controller: SettingsController,
+    edit: (SettingsRow) -> Unit,
+) {
     Column {
         SettingsRowRenderer(parent, controller, edit)
-        children.forEach { row -> key(row.id) {
-            FeatureChildFocus(listOf(row.id)) { ReadingChildSetting(row, controller, edit) }
-        } }
-    }
-}
-
-@Composable
-private fun ReadingChildSetting(row: SettingsRow, controller: SettingsController, edit: (SettingsRow) -> Unit) {
-    when (row) {
-        is SettingsRow.Slider -> SettingsChildSurface(bottomPadding = 6.dp) { CompactFeatureSetting(row, controller, edit) }
-        is SettingsRow.Toggle, is SettingsRow.Action -> CompactFeatureSetting(row, controller, edit)
-        else -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { CompactFeatureSetting(row, controller, edit) }
+        if (children.isEmpty()) return@Column
+        val parentChecked = (parent as? SettingsRow.Toggle)?.let { controller.boolean(it.key) } == true
+        SettingsChildSurface(checked = parentChecked) {
+            Column {
+                children.forEachIndexed { index, row ->
+                    key(row.id) {
+                        FeatureChildFocus(listOf(row.id)) {
+                            CompactFeatureSetting(row, controller, edit)
+                        }
+                        if (index != children.lastIndex) SettingsChildDivider()
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -45,12 +54,14 @@ private fun CompactFeatureSetting(row: SettingsRow, controller: SettingsControll
     val enabled = dependency == null
     when (row) {
         is SettingsRow.Slider -> CompactFeatureSlider(row, controller, enabled)
-        is SettingsRow.Toggle -> ChildToggleSetting(row.title, controller.boolean(row.key),
-            { controller.toggle(row, it) }, enabled = enabled, summary = dependency ?: row.summary)
+        is SettingsRow.Toggle -> ChildToggleSetting(
+            row.title, controller.boolean(row.key), { controller.toggle(row, it) },
+            enabled = enabled, summary = dependency ?: row.summary, embedded = true,
+        )
         is SettingsRow.Action -> {
             val revision = controller.revision.intValue
             val summary = remember(row, revision) { row.summaryProvider?.summary(controller.activity) ?: row.summary }
-            SettingsChildEntry(row.title, dependency ?: summary, enabled, onClick = { edit(row) })
+            SettingsChildEntry(row.title, dependency ?: summary, enabled, onClick = { edit(row) }, embedded = true)
         }
         else -> SettingsRowRenderer(row, controller, edit)
     }
@@ -69,7 +80,8 @@ private fun CompactFeatureSlider(row: SettingsRow.Slider, controller: SettingsCo
         SettingLine(row.title, enabled = enabled, compact = true, trailing = {
             Text("${editor.value}×", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         })
-        Slider(editor.value.toFloat(), editor::preview, Modifier.fillMaxWidth().padding(horizontal = 14.dp), enabled,
+        Slider(
+            editor.value.toFloat(), editor::preview, Modifier.fillMaxWidth().padding(horizontal = 14.dp), enabled,
             valueRange = row.minValue.toFloat()..row.maxValue.toFloat(),
             steps = (((row.maxValue - row.minValue) / row.step).roundToInt() - 1).coerceAtLeast(0),
             onValueChangeFinished = {
@@ -80,13 +92,16 @@ private fun CompactFeatureSlider(row: SettingsRow.Slider, controller: SettingsCo
                     onSaved = { row.onChanged?.run(controller.scope, it) },
                     onCommitted = { row.onCommitted?.run(controller.scope, it) },
                 )
-            })
+            },
+        )
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("${row.minValue}×", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("${row.maxValue}×", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(effective, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            effective, Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

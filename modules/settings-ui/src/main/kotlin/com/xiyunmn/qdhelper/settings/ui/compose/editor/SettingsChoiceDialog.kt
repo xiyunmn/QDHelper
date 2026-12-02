@@ -5,8 +5,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xiyunmn.qdhelper.settings.api.SettingsFontChoiceController
 import com.xiyunmn.qdhelper.settings.api.SettingsRow
 import com.xiyunmn.qdhelper.settings.ui.compose.component.ConsoleIconButton
@@ -24,14 +26,14 @@ internal fun SettingsChoiceDialog(row: SettingsRow, controller: SettingsControll
     ModuleFloatingDialog(onDismissRequest = onDismiss) {
         BoxWithConstraints(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
             ModuleDialogCard(Modifier.heightIn(max = minOf(maxHeight * .85f, 640.dp))) {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                    Text(row.title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     ConsoleIconButton("close", "关闭", onDismiss)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
-                ChoiceEditor(row, controller, onNavigate = onDismiss, modifier = Modifier.weight(1f, fill = false))
+                ChoiceEditor(row, controller, onNavigate = onDismiss, modifier = Modifier.weight(1f, fill = false), compact = true)
             }
         }
     }

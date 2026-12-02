@@ -67,9 +67,9 @@ internal fun FontChoiceDialog(row: SettingsRow.DynamicChoice, fonts: SettingsFon
         BoxWithConstraints(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
             val colors = MaterialTheme.colorScheme
             ModuleDialogCard(Modifier.heightIn(max = minOf(maxHeight * .82f, 640.dp))) {
-                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 4.dp),
+                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                    Text(row.title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) { Text("关闭") }
                 }
@@ -128,10 +128,10 @@ private fun FontOption(title: String, filename: String, selected: Boolean, previ
     val family = preview?.typeface?.let { remember(it) { FontFamily(it) } } ?: FontFamily.Default
     Surface(shape = RoundedCornerShape(12.dp), color = if (selected) colors.primary.copy(alpha = .08f) else Color.Transparent) {
         Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 52.dp).padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 16.sp, lineHeight = 22.sp, color = colors.onSurface, fontFamily = family,
+            .heightIn(min = 46.dp).padding(start = 10.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, fontSize = 14.5.sp, lineHeight = 20.sp, color = colors.onSurface, fontFamily = family,
                     fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (filename.isNotBlank()) Text(filename, fontSize = 11.sp, lineHeight = 15.sp, color = colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
