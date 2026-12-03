@@ -139,7 +139,7 @@ internal fun ManagedListEditor(row: SettingsRow.ManagedList, controller: Setting
                         }
                     }
                     items(items, key = { it.key }) { item ->
-                        val preview by rememberFontPreview(fonts, item.key, revision)
+                        val preview by rememberFontPreview(fonts, item.key, revision, sampleText = item.title)
                         if (managing) FontLibraryItem(item, preview, managing = true, selected = item.key in selected,
                             enabled = !deleting, onSelected = { checked ->
                                 selected = if (checked) selected + item.key else selected - item.key
@@ -164,7 +164,7 @@ internal fun ManagedListEditor(row: SettingsRow.ManagedList, controller: Setting
             scope.launch {
                 try {
                     val result = withContext(Dispatchers.IO) { row.controller.delete(controller.activity, target.key) }
-                    controller.notify(result.message.ifBlank { if (result.success) "已删除" else "删除失败" })
+                    if (!result.success) controller.notify(result.message.ifBlank { "删除失败" })
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -194,7 +194,9 @@ internal fun ManagedListEditor(row: SettingsRow.ManagedList, controller: Setting
                                 source.deleteSelected(context, keys) { job.isActive }
                             }
                             selected -= result.removedKeys
-                            controller.notify(result.message)
+                            if (result.removedKeys.size < keys.size || result.message.contains("待清理")) {
+                                controller.notify(result.message)
+                            }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {

@@ -18,6 +18,11 @@ import com.xiyunmn.qdhelper.shared.fonts.isUsable
 import java.io.File
 
 internal object ReaderFontManagedListController : SettingsFontLibraryController {
+    override fun peekPreview(key: String?): SettingsFontPreview? {
+        val face = key?.let { FontTypefaceCache.peek(it) } ?: return null
+        return SettingsFontPreview(face)
+    }
+
     override fun preview(context: Context, key: String?): SettingsFontPreview {
         val face = key?.let { FontTypefaceCache.load(it) }
         return SettingsFontPreview(face, if (face == null) "字体预览不可用" else null)

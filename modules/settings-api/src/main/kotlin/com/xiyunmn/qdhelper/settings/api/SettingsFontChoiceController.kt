@@ -5,6 +5,7 @@ import android.graphics.Typeface
 
 /** Font previews are read-only; callers load visible options off the UI thread. */
 interface SettingsFontPreviewController {
+    fun peekPreview(key: String?): SettingsFontPreview? = null
     fun preview(context: Context, key: String?): SettingsFontPreview
     fun addChangedListener(listener: () -> Unit): AutoCloseable
 }

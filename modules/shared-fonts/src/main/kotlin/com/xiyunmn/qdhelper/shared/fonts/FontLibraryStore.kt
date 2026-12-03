@@ -164,7 +164,7 @@ object FontLibraryStore {
             if (path.isBlank() || entries.containsKey(path)) return
             entries[path] = FontEntry(
                 path = path,
-                state = probeTypeface(File(path)),
+                state = probeHeaderFast(File(path)),
                 managed = isManagedPath(application, path),
             )
         }
@@ -400,6 +400,64 @@ object FontLibraryStore {
             .distinct()
             .sortedWith(compareBy<String> { File(it).name.lowercase(Locale.US) }.thenBy { File(it).name })
             .toList()
+    }
+
+    /**
+     * Lightweight header check for directory listing so opening the shared font library
+     * never parses every multi-megabyte CJK typeface upfront. Import/selection still uses
+     * [probeTypeface] for full native Typeface validation.
+     */
+    private fun probeHeaderFast(file: File, logicalName: String = file.name): FontFileState {
+        val normalized = normalizePath(file.path)
+        val exists = runCatching { file.exists() }.getOrDefault(false)
+        val length = if (exists) runCatching { file.length() }.getOrDefault(-1L) else -1L
+        val modified = if (exists) runCatching { file.lastModified() }.getOrDefault(-1L) else -1L
+        val key = ProbeKey(normalized, length, modified, fileKey(file), logicalName.lowercase(Locale.US))
+        synchronized(probeCache) {
+            probeCache[key]?.let { return it }
+        }
+        return when {
+            !exists || !file.isFile -> FontFileState.MISSING
+            isSymbolicLink(file) -> FontFileState.INVALID_FORMAT
+            !isFontFile(logicalName) -> FontFileState.INVALID_FORMAT
+            length <= 0L -> FontFileState.INVALID_FORMAT
+            length > MAX_FONT_BYTES -> FontFileState.TOO_LARGE
+            else -> {
+                val header = runCatching {
+                    FileInputStream(file).use { input ->
+                        val bytes = ByteArray(4)
+                        var offset = 0
+                        while (offset < bytes.size) {
+                            val count = input.read(bytes, offset, bytes.size - offset)
+                            if (count <= 0) break
+                            offset += count
+                        }
+                        if (offset == bytes.size) bytes else null
+                    }
+                }.getOrNull()
+                when {
+                    header == null -> FontFileState.UNREADABLE
+                    hasKnownFontMagic(header) -> FontFileState.READY
+                    else -> FontFileState.INVALID_FORMAT
+                }
+            }
+        }
+    }
+
+    private fun hasKnownFontMagic(header: ByteArray): Boolean {
+        if (header.size < 4) return false
+        val b0 = header[0].toInt() and 0xFF
+        val b1 = header[1].toInt() and 0xFF
+        val b2 = header[2].toInt() and 0xFF
+        val b3 = header[3].toInt() and 0xFF
+        val tag = (b0 shl 24) or (b1 shl 16) or (b2 shl 8) or b3
+        return tag == 0x00010000 || // TrueType
+            tag == 0x4F54544F ||    // OTTO (OpenType CFF)
+            tag == 0x74727565 ||    // true (Apple TrueType)
+            tag == 0x74797031 ||    // typ1
+            tag == 0x74746366 ||    // ttcf (TrueType Collection)
+            tag == 0x774F4646 ||    // wOFF
+            tag == 0x774F4632       // wOF2
     }
 
     private fun probeTypeface(file: File, logicalName: String = file.name): FontFileState {

@@ -7,7 +7,7 @@ import java.util.LinkedHashMap
 
 /** Small process-local LRU keyed by the file signature as well as path and style. */
 object FontTypefaceCache {
-    private const val MAX_ENTRIES = 8
+    private const val MAX_ENTRIES = 24
 
     private data class CacheKey(
         val path: String,
@@ -23,30 +23,53 @@ object FontTypefaceCache {
     @Suppress("unused")
     private val changeSubscription = FontLibraryChanges.addListener(::clear)
 
-    @Synchronized
+    /** Fast non-blocking memory lookup for UI frames; returns null on cache miss without disk parsing. */
+    fun peek(path: String, style: Int? = null, weight: Int = 0, isolationKey: String? = null): Typeface? {
+        if (path.isBlank()) return null
+        synchronized(cache) {
+            for ((key, value) in cache) {
+                if (key.path == path && key.style == style && key.weight == weight && key.isolationKey == isolationKey) {
+                    return value
+                }
+            }
+        }
+        return null
+    }
+
     fun load(path: String, style: Int? = null, weight: Int = 0, isolationKey: String? = null): Typeface? {
         if (path.isBlank()) return null
         val file = File(path)
         val signature = FontLibraryStore.fileSignature(file) ?: return null
         val key = CacheKey(signature.path, signature.length, signature.lastModified, signature.fileKey, style, weight, isolationKey)
-        // A replacement at the same path must not leave old Typeface instances in the map.
-        val stale = cache.keys.iterator()
-        while (stale.hasNext()) {
-            val old = stale.next()
-            if (old.path == key.path &&
-                (old.length != key.length || old.lastModified != key.lastModified || old.fileKey != key.fileKey)
-            ) {
-                stale.remove()
+
+        synchronized(cache) {
+            // A replacement at the same path must not leave old Typeface instances in the map.
+            val stale = cache.keys.iterator()
+            while (stale.hasNext()) {
+                val old = stale.next()
+                if (old.path == key.path &&
+                    (old.length != key.length || old.lastModified != key.lastModified || old.fileKey != key.fileKey)
+                ) {
+                    stale.remove()
+                }
             }
+            cache[key]?.let { return it }
         }
-        cache[key]?.let { return it }
-        if (!FontLibraryStore.validateTypeface(file)) return null
-        return runCatching {
+
+        // Perform native Typeface parsing outside the cache lock so concurrent loads do not block readers.
+        val resolved = runCatching {
             // A file-backed Builder avoids the asset/style caches sharing a native role with a UI preview.
             val base = if (isolationKey == null) Typeface.createFromFile(file)
                 else Typeface.Builder(file).build() ?: return null
             val styled = style?.let { Typeface.create(base, it) } ?: base
-            val resolved = if (weight == 0) styled else Typeface.create(styled, weight.coerceIn(100, 900), styled.isItalic)
+            if (weight == 0) styled else Typeface.create(styled, weight.coerceIn(100, 900), styled.isItalic)
+        }.getOrElse { throwable ->
+            RuntimeLog.w("Font typeface load failed: ${throwable.javaClass.name}")
+            null
+        } ?: return null
+
+        synchronized(cache) {
+            cache[key]?.let { return it }
             cache[key] = resolved
             while (cache.size > MAX_ENTRIES) {
                 val iterator = cache.entries.iterator()
@@ -55,26 +78,23 @@ object FontTypefaceCache {
                     iterator.remove()
                 }
             }
-            resolved
-        }.getOrElse { throwable ->
-            RuntimeLog.w("Font typeface load failed: ${throwable.javaClass.name}")
-            null
+            return resolved
         }
     }
 
-    @Synchronized
     fun invalidatePath(path: String) {
         val normalized = FontLibraryStore.normalizePath(path)
         if (normalized.isBlank()) return
-        val entries = cache.keys.iterator()
-        while (entries.hasNext()) {
-            if (entries.next().path == normalized) entries.remove()
+        synchronized(cache) {
+            val entries = cache.keys.iterator()
+            while (entries.hasNext()) {
+                if (entries.next().path == normalized) entries.remove()
+            }
         }
     }
 
-    @Synchronized
     fun clear() {
-        cache.clear()
+        synchronized(cache) { cache.clear() }
         FontLibraryStore.clearProbeCache()
     }
 }
