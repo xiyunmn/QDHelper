@@ -102,12 +102,12 @@ internal object SettingsSearchStore {
 
     private fun readRecentResults(raw: String?, catalog: SettingsPresentationCatalog): List<SettingsSearchResult> =
         readRawRecentResults(raw).mapNotNull { obj ->
-            val destId = obj.optString("destination").takeIf(String::isNotBlank) ?: return@mapNotNull null
-            val dest = catalog.destinations[destId] ?: return@mapNotNull null
             val isCategory = obj.optBoolean("isCategory", false)
             val rowId = obj.optString("rowId")
             val subTarget = obj.optString("subTarget").takeIf(String::isNotEmpty)
             if (isCategory || rowId.isEmpty()) {
+                val destId = obj.optString("destination").takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val dest = catalog.destinations[destId] ?: return@mapNotNull null
                 val parentPath = dest.parent?.takeIf { it != "home" }?.let(catalog::path) ?: "分类页面"
                 SettingsSearchResult(
                     title = dest.title,
@@ -119,18 +119,22 @@ internal object SettingsSearchStore {
                 )
             } else {
                 val row = catalog.rows[rowId] ?: return@mapNotNull null
+                val currentDestId = catalog.metadata[rowId]?.destination
+                    ?: obj.optString("destination").takeIf(String::isNotBlank)
+                    ?: return@mapNotNull null
+                if (catalog.destinations[currentDestId] == null) return@mapNotNull null
                 val savedTitle = obj.optString("title").takeIf(String::isNotBlank)
                 val title = if (subTarget != null && savedTitle != null) savedTitle else row.title
                 SettingsSearchResult(
                     title = title,
                     rowId = rowId,
-                    destination = destId,
-                    path = catalog.path(destId),
+                    destination = currentDestId,
+                    path = catalog.path(currentDestId),
                     subTarget = subTarget,
                     isCategory = false,
                 )
             }
-        }.take(MAX_RECENT_RESULTS)
+        }.distinctBy { resultKey(it.isCategory, it.destination, it.rowId, it.subTarget) }.take(MAX_RECENT_RESULTS)
 
     private fun readRawRecentResults(raw: String?): List<JSONObject> {
         if (raw.isNullOrBlank()) return emptyList()

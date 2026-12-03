@@ -93,10 +93,6 @@ internal class SettingsController(activity: Activity, val catalog: SettingsPrese
     fun putBoolean(key: String, enabled: Boolean): Boolean = SettingsRuntime.putBoolean(app, key, enabled).also { if (!it) notify("保存失败"); refreshValues() }
     fun putString(key: String, text: String): Boolean = SettingsRuntime.putString(app, key, text).also { if (!it) notify("保存失败"); refreshValues() }
     fun dependency(row: SettingsRow): String? {
-        if (row.id == "page-customization.selection-guess") {
-            val parent = catalog.rows.getValue("page-customization.selection") as SettingsRow.PageCustomization
-            if (!boolean(parent.controller.enabledKey)) return "需要先开启「自定义精选页」"
-        }
         return catalog.metadata.getValue(row.id).dependencies.firstOrNull { dependency ->
             !boolean((catalog.rows.getValue(dependency.rowId) as SettingsRow.Toggle).key)
         }?.reason

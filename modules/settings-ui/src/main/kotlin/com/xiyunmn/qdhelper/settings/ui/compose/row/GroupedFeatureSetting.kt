@@ -80,10 +80,14 @@ private fun CompactFeatureSlider(row: SettingsRow.Slider, controller: SettingsCo
         SettingLine(row.title, enabled = enabled, compact = true, trailing = {
             Text("${editor.value}×", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         })
-        Slider(
-            editor.value.toFloat(), editor::preview, Modifier.fillMaxWidth().padding(horizontal = 14.dp), enabled,
+        ConsoleSlider(
+            value = editor.value.toFloat(),
+            onValueChange = editor::preview,
             valueRange = row.minValue.toFloat()..row.maxValue.toFloat(),
-            steps = (((row.maxValue - row.minValue) / row.step).roundToInt() - 1).coerceAtLeast(0),
+            steps = discreteSliderSteps(row.minValue, row.maxValue, row.step),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            enabled = enabled,
+            majorTickValues = sliderMajorAnchorForRow(row.id, row.minValue, row.maxValue, row.defaultValue),
             onValueChangeFinished = {
                 if (!controller.closed) editor.finish(
                     current = controller.string(row.key), currentResetRevision = controller.resetRevision.intValue,

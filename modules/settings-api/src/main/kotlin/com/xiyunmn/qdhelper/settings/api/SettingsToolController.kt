@@ -54,6 +54,9 @@ data class SettingsReadTimeAuditEventItem(
     val durationSummary: String,
     val processSummary: String,
     val detailLines: List<String>,
+    val primaryLines: List<String> = emptyList(),
+    val abnormalLines: List<String> = emptyList(),
+    val technicalLines: List<String> = emptyList(),
 )
 
 data class SettingsReadTimeAuditMetric(
@@ -87,4 +90,73 @@ data class SettingsReadTimeAuditState(
 
 interface SettingsReadTimeAuditController : SettingsToolController {
     fun auditState(context: Context): SettingsReadTimeAuditState
+}
+
+data class SettingsResolverRuleItem(
+    val id: String,
+    val purpose: String,
+    val multiple: Boolean,
+    val resolved: Boolean,
+    val count: Int,
+    val matchedNames: List<String>,
+)
+
+data class SettingsResolverStatusState(
+    val total: Int,
+    val success: Int,
+    val fingerprint: String,
+    val unavailableReason: String?,
+    val prewarmAttempted: Boolean,
+    val environment: String,
+    val rules: List<SettingsResolverRuleItem>,
+    val exportText: String,
+)
+
+interface SettingsResolverStatusController : SettingsToolController {
+    fun resolverState(context: Context): SettingsResolverStatusState
+    fun exportReport(activity: Activity)
+}
+
+interface SettingsCookieDiagnosticsController : SettingsToolController {
+    fun exportReport(activity: Activity, reportText: String)
+}
+
+data class SettingsBookShieldCountItem(
+    val key: String,
+    val label: String,
+    val count: Long,
+)
+
+data class SettingsBookShieldEventItem(
+    val id: String,
+    val title: String,
+    val reasonKindKey: String,
+    val reasonKindLabel: String,
+    val reasonText: String,
+    val locationKey: String,
+    val locationLabel: String,
+    val author: String?,
+    val wordsLabel: String?,
+    val category: String?,
+    val tags: String?,
+    val bookId: Long?,
+    val source: String,
+    val timeLabel: String,
+)
+
+data class SettingsBookShieldStatsState(
+    val totalRemoved: Long,
+    val retained: Int,
+    val maxRetained: Int,
+    val dropped: Long,
+    val sessionStartLabel: String?,
+    val locationCounts: List<SettingsBookShieldCountItem>,
+    val reasonCounts: List<SettingsBookShieldCountItem>,
+    val events: List<SettingsBookShieldEventItem>,
+    val exportText: String,
+)
+
+interface SettingsBookShieldStatsController : SettingsToolController {
+    fun statsState(context: Context): SettingsBookShieldStatsState
+    fun exportReport(activity: Activity, reportText: String)
 }

@@ -31,6 +31,18 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
         ReadTimeAuditScreen(tool, controller)
         return
     }
+    if (tool is SettingsResolverStatusController) {
+        ResolverStatusScreen(tool, controller)
+        return
+    }
+    if (tool is SettingsCookieDiagnosticsController) {
+        CookieFingerprintScreen(tool, controller)
+        return
+    }
+    if (tool is SettingsBookShieldStatsController) {
+        BookShieldStatsScreen(tool, controller)
+        return
+    }
     val entry = LocalSettingsEntry.current
     var state by remember(tool) { mutableStateOf(tool.read(controller.activity.applicationContext)) }
     val fields = remember(tool) { mutableStateMapOf<String, String>().apply { state.fields.forEach { put(it.id, it.value) } } }

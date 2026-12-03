@@ -3,6 +3,7 @@ package com.xiyunmn.qdhelper.settings.ui.compose.editor
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,9 +12,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xiyunmn.qdhelper.settings.api.*
 import com.xiyunmn.qdhelper.settings.ui.compose.component.*
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
@@ -284,6 +288,12 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
                     }
                 } else {
                     items(state.events, key = { "audit:${it.id}" }) { item ->
+                        val expandedKey = "audit-tech:${item.id}"
+                        val techExpanded = entry.expanded[expandedKey] == true
+                        val hasAbnormal = item.abnormalLines.isNotEmpty()
+                        val hasTechnical = item.technicalLines.isNotEmpty()
+                        val errorColor = semanticColor(SemanticTone.Error)
+                        val warnColor = semanticColor(SemanticTone.Warning)
                         ConsoleSurface {
                             SettingsSelectionContainer {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -310,9 +320,84 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
                                         Text(item.timeLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                     }
                                     SemanticText(item.durationSummary)
-                                    Text(item.processSummary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                    item.detailLines.forEach { line ->
-                                        Text(line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    if (item.primaryLines.isNotEmpty()) {
+                                        item.primaryLines.forEach { line ->
+                                            Text(line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        }
+                                    } else {
+                                        Text(item.processSummary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        item.detailLines.forEach { line ->
+                                            Text(line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                    if (hasAbnormal) {
+                                        val alertTone = if (item.status == SettingsToolStatus.Error) errorColor else warnColor
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = alertTone.copy(alpha = .10f),
+                                            border = BorderStroke(.6.dp, alertTone.copy(alpha = .32f)),
+                                        ) {
+                                            Text(
+                                                item.abnormalLines.joinToString(" · "),
+                                                Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = alertTone,
+                                            )
+                                        }
+                                    }
+                                    if (hasTechnical) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { entry.expanded[expandedKey] = !techExpanded },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = colors.surfaceContainer,
+                                            border = BorderStroke(.5.dp, colors.outlineVariant.copy(alpha = .35f)),
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    "技术明细",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = colors.onSurfaceVariant,
+                                                )
+                                                ConsoleIcon(
+                                                    if (techExpanded) "up" else "down",
+                                                    Modifier.size(16.dp),
+                                                    colors.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        if (techExpanded) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = colors.surfaceContainer,
+                                            ) {
+                                                Column(
+                                                    Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    item.technicalLines.forEach { line ->
+                                                        val isJson = line.startsWith("来源：") || line.startsWith("扩展：")
+                                                        Text(
+                                                            line,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            fontFamily = if (isJson) FontFamily.Monospace else FontFamily.Default,
+                                                            fontSize = if (isJson) 11.sp else 12.sp,
+                                                            lineHeight = 16.sp,
+                                                            color = colors.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

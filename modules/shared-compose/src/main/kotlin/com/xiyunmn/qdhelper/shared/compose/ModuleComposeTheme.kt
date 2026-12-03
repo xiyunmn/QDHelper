@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -151,9 +153,15 @@ fun ModuleComposeTheme(
         }
     }
     val colors = remember(palette) { moduleColorScheme(palette) }
+    val selectionColors = remember(palette.night) {
+        val info = moduleSemanticColor(ModuleSemanticTone.Info, palette.night)
+        TextSelectionColors(handleColor = info, backgroundColor = info.copy(alpha = 0.24f))
+    }
     SideEffect { onPalette(palette) }
     CompositionLocalProvider(LocalModuleNightMode provides palette.night) {
-        MaterialTheme(colorScheme = colors, content = content)
+        MaterialTheme(colorScheme = colors) {
+            CompositionLocalProvider(LocalTextSelectionColors provides selectionColors, content = content)
+        }
     }
 }
 

@@ -103,9 +103,14 @@ internal fun SettingsRowRenderer(row: SettingsRow, controller: SettingsControlle
             Column {
                 SettingLine(row.title, dependency ?: row.summary, enabled, badge, badgeColor = riskColor)
                 Text(displayValue, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                Slider(editor.value.toFloat(), editor::preview, Modifier.fillMaxWidth().padding(horizontal = 16.dp), enabled,
+                ConsoleSlider(
+                    value = editor.value.toFloat(),
+                    onValueChange = editor::preview,
                     valueRange = row.minValue.toFloat()..row.maxValue.toFloat(),
-                    steps = (((row.maxValue-row.minValue)/row.step).roundToInt()-1).coerceAtLeast(0),
+                    steps = discreteSliderSteps(row.minValue, row.maxValue, row.step),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    enabled = enabled,
+                    majorTickValues = sliderMajorAnchorForRow(row.id, row.minValue, row.maxValue, row.defaultValue),
                     onValueChangeFinished = {
                         if (!controller.closed) editor.finish(
                             current = controller.string(row.key),
@@ -115,7 +120,8 @@ internal fun SettingsRowRenderer(row: SettingsRow, controller: SettingsControlle
                             onSaved = { row.onChanged?.run(controller.scope, it) },
                             onCommitted = { row.onCommitted?.run(controller.scope, it) },
                         )
-                    })
+                    },
+                )
             }
         }
         is SettingsRow.Hint -> SemanticText(row.text, Modifier.padding(16.dp))

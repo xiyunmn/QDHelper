@@ -47,7 +47,7 @@ object PageCustomizationSettingsContribution : SettingsContribution {
                     summary = "选择需要隐藏的轮播、栏目或推荐分组。",
                     aliases = listOf("扫描精选页控件", "清空精选页配置"),
                 ),
-                SettingsRow.Toggle("page-customization.selection-guess", "屏蔽猜你喜欢瀑布流", "隐藏精选页底部的「猜你喜欢」无限推荐流并停止无限加载；需先开启上方「自定义精选页」。", SettingIds.KEY_SELECTION_PAGE_CUSTOM_HIDE_GUESS),
+                SettingsRow.Toggle("page-customization.selection-guess", "屏蔽猜你喜欢瀑布流", "隐藏精选页底部的「猜你喜欢」无限推荐流并停止无限加载。", SettingIds.KEY_SELECTION_PAGE_CUSTOM_HIDE_GUESS),
             ),
         ),
         SettingsSection(

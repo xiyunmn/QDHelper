@@ -148,15 +148,15 @@ internal fun FontEffectsScreen(fonts: SettingsFontEffectsController, controller:
                                 invalid = { inputErrors["weight"] = it }) { drafts[selected] = values.copy(weight = it) }
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = .35f))
                             FontEffectParameter("字号", values.sizePercent, 75..150, enabled = enabled,
-                                suffix = "%", hint = "100% 保持原大小", invalid = { inputErrors["size"] = it }) {
+                                suffix = "%", hint = "100% 保持原大小", majorTick = 100, invalid = { inputErrors["size"] = it }) {
                                 drafts[selected] = values.copy(sizePercent = it)
                             }
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = .35f))
                             FontEffectParameter("字宽", values.widthPercent, 75..125, enabled = enabled,
-                                suffix = "%", invalid = { inputErrors["width"] = it }) { drafts[selected] = values.copy(widthPercent = it) }
+                                suffix = "%", majorTick = 100, invalid = { inputErrors["width"] = it }) { drafts[selected] = values.copy(widthPercent = it) }
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = .35f))
                             FontEffectParameter("字间距", values.spacing, -5..30, enabled = enabled,
-                                decimal = true, hint = "0 保持原间距", invalid = { inputErrors["spacing"] = it }) {
+                                decimal = true, hint = "0 保持原间距", majorTick = 0, invalid = { inputErrors["spacing"] = it }) {
                                 drafts[selected] = values.copy(spacing = it)
                             }
                         }
@@ -243,7 +243,7 @@ private fun FontEffectPreview(source: SettingsFontEffectSource?, values: FontEff
 @Composable
 private fun FontEffectParameter(title: String, value: Int, range: IntRange, enabled: Boolean,
     steps: Int = range.last - range.first - 1, suffix: String = "", hint: String? = null,
-    decimal: Boolean = false, invalid: (Boolean) -> Unit, changed: (Int) -> Unit) {
+    decimal: Boolean = false, majorTick: Int? = null, invalid: (Boolean) -> Unit, changed: (Int) -> Unit) {
     fun display(number: Int) = if (decimal) String.format(Locale.ROOT, "%.2f", number / 100f) else number.toString()
     fun parse(text: String): Int? = if (decimal) text.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
         if (it < range.first / 100f || it > range.last / 100f) null else (it * 100).roundToInt()
@@ -275,15 +275,22 @@ private fun FontEffectParameter(title: String, value: Int, range: IntRange, enab
                 keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
                     imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
         }
-        Slider(value.toFloat().coerceIn(range.first.toFloat(), range.last.toFloat()), {
-            focus.clearFocus()
-            val number = it.roundToInt()
-            text = display(number)
-            error = false
-            invalid(false)
-            changed(number)
-        }, enabled = enabled, steps = steps, valueRange = range.first.toFloat()..range.last.toFloat(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics { contentDescription = title })
+        ConsoleSlider(
+            value = value.toFloat().coerceIn(range.first.toFloat(), range.last.toFloat()),
+            onValueChange = {
+                focus.clearFocus()
+                val number = it.roundToInt()
+                text = display(number)
+                error = false
+                invalid(false)
+                changed(number)
+            },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = steps,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics { contentDescription = title },
+            enabled = enabled,
+            majorTickValues = majorTick?.let { listOf(it.toFloat()) } ?: emptyList(),
+        )
         if (error) Text("请输入 ${display(range.first)}–${display(range.last)}$suffix", fontSize = 12.sp,
             color = MaterialTheme.colorScheme.error)
     }

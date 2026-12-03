@@ -17,11 +17,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xiyunmn.qdhelper.settings.api.SettingsRow
 import com.xiyunmn.qdhelper.settings.ui.compose.component.*
 import com.xiyunmn.qdhelper.settings.ui.compose.editor.*
@@ -167,22 +172,27 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
         modifier = Modifier.dismissSelectionOnTap(selections),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
+            val barColors = MaterialTheme.colorScheme
+            val density = LocalDensity.current
+            val statusTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+            val topInset = (statusTop - 6.dp).coerceAtLeast(0.dp)
             if (searching) {
-                Surface(color = MaterialTheme.colorScheme.background) {
+                Surface(color = barColors.background) {
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding()
-                            .padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth()
+                            .padding(start = 6.dp, end = 14.dp, top = topInset + 5.dp, bottom = 5.dp)
+                            .heightIn(min = 42.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        ConsoleIconButton("back", "退出搜索", ::exitSearch)
+                        CompactTopBarIconButton("back", "退出搜索", ::exitSearch)
                         ConsoleTextField(
                             query,
                             { query = it },
                             Modifier.weight(1f).focusRequester(searchFocus),
                             singleLine = true,
                             placeholder = { Text("搜索设置、功能或关键词", style = MaterialTheme.typography.bodyMedium) },
-                            leadingIcon = { ConsoleIcon("search", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant) },
+                            leadingIcon = { ConsoleIcon("search", Modifier.size(18.dp), LocalContentColor.current) },
                             trailingIcon = {
                                 if (query.isNotEmpty()) ConsoleIconButton("close", "清空搜索") {
                                     recordSearch(query)
@@ -198,44 +208,68 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
                     }
                 }
             } else {
-                TopAppBar(
-                    navigationIcon = {
-                        if (isSubPage) ConsoleIconButton("back", "返回", ::navigateBack)
-                    },
-                    title = {
+                Surface(color = barColors.background) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .padding(start = 6.dp, end = 6.dp, top = topInset)
+                            .height(52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (isSubPage) {
+                            CompactTopBarIconButton("back", "返回", ::navigateBack)
+                        } else {
+                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                Surface(
+                                    modifier = Modifier.size(28.dp),
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = barColors.primary.copy(alpha = .12f),
+                                    border = BorderStroke(.6.dp, barColors.primary.copy(alpha = .28f)),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            "Q",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = barColors.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Text(
-                            entry.editor?.let { controller.catalog.rows.getValue(it).title }
+                            text = entry.editor?.let { controller.catalog.rows.getValue(it).title }
                                 ?: controller.catalog.destinations.getValue(entry.destination).title,
+                            modifier = Modifier.weight(1f).padding(start = 2.dp, end = 4.dp),
+                            fontSize = 19.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = barColors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                    actions = {
-                        ConsoleIconButton("search", "搜索设置", ::openSearch)
+                        CompactTopBarIconButton("search", "搜索设置", ::openSearch)
                         if (pending.isEmpty()) {
-                            ConsoleIconButton("restart", "重启起点") { restartConfirmation = true }
+                            CompactTopBarIconButton("restart", "重启起点") { restartConfirmation = true }
                         }
                         Box {
-                            ConsoleIconButton("more", "更多操作") { menu = true }
-                            val colors = MaterialTheme.colorScheme
+                            CompactTopBarIconButton("more", "更多操作") { menu = true }
                             DropdownMenu(
                                 expanded = menu,
                                 onDismissRequest = { menu = false },
                                 shape = RoundedCornerShape(16.dp),
-                                containerColor = colors.surfaceContainerLow,
-                                border = BorderStroke(.5.dp, colors.outlineVariant.copy(alpha = .4f)),
+                                containerColor = barColors.surfaceContainerLow,
+                                border = BorderStroke(.5.dp, barColors.outlineVariant.copy(alpha = .4f)),
                             ) {
                                 if (isSubPage) {
                                     val resetLabel = if (entry.destination == "page-customization") "重置当前标签页设置" else "重置当前页面设置"
                                     DropdownMenuItem(
                                         text = { Text(resetLabel, fontWeight = FontWeight.Medium) },
-                                        leadingIcon = { ConsoleIcon("reset-page", Modifier.size(18.dp), colors.onSurface) },
+                                        leadingIcon = { ConsoleIcon("reset-page", Modifier.size(18.dp), barColors.onSurface) },
                                         onClick = { menu = false; reset = false },
                                     )
                                     HorizontalDivider(
                                         Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-                                        color = colors.outlineVariant.copy(alpha = .35f),
+                                        color = barColors.outlineVariant.copy(alpha = .35f),
                                     )
                                 }
                                 DropdownMenuItem(
@@ -245,8 +279,8 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
                                 )
                             }
                         }
-                    },
-                )
+                    }
+                }
             }
         },
         bottomBar = {
@@ -430,7 +464,7 @@ private fun SearchScreen(
                                     Text("搜索历史", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         "清空",
-                                        Modifier.clickable(onClick = onClearHistory).padding(horizontal = 4.dp, vertical = 2.dp),
+                                        Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClearHistory).padding(horizontal = 6.dp, vertical = 3.dp),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.onSurfaceVariant,
                                     )
@@ -465,10 +499,10 @@ private fun SearchScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("历史搜索结果", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("最近访问", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
                                 "清空",
-                                Modifier.clickable(onClick = onClearRecentResults).padding(horizontal = 4.dp, vertical = 2.dp),
+                                Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClearRecentResults).padding(horizontal = 6.dp, vertical = 3.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.onSurfaceVariant,
                             )
@@ -614,5 +648,18 @@ private fun BoundedChipFlow(
                 placeable.placeRelative(posX, posY)
             }
         }
+    }
+}
+
+@Composable
+private fun CompactTopBarIconButton(icon: String, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        ConsoleIcon(icon, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurface)
     }
 }

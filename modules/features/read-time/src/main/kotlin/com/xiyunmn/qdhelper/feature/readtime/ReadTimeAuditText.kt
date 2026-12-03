@@ -150,6 +150,24 @@ internal object ReadTimeAuditText {
             event.daoError?.let { add("写入异常：$it") }
             if (event.restoreFailed) add("实体恢复失败")
         }
+        val normalProcessParts = buildList {
+            add(
+                when {
+                    event.adjustmentApplied -> "已应用倍率"
+                    event.adjustmentRequested -> "倍率未应用"
+                    else -> "按原时长写入"
+                },
+            )
+            add("写入耗时 ${event.daoLatencyMillis}ms")
+            if (event.encodedAfterDao) add("加密串正常")
+        }
+        val abnormalLines = buildList {
+            if (event.clamped) add("触及 10 分钟单条上限")
+            if (!event.encodedAfterDao) add("加密串缺失")
+            event.scaleError?.let { add("缩放异常：$it") }
+            event.daoError?.let { add("写入异常：$it") }
+            if (event.restoreFailed) add("实体恢复失败")
+        }
         val chapterText = if (d.startChapterId == d.endChapterId) {
             "章节ID ${d.startChapterId}"
         } else {
@@ -161,13 +179,23 @@ internal object ReadTimeAuditText {
             else -> "VIP状态 ${d.chapterVip}"
         }
         val spanMillis = (d.endTime - d.startTime).coerceAtLeast(0L)
-        val details = buildList {
-            add("时段：${dateTime(d.startTime)} ～ ${dateTime(d.endTime)}（跨度 ${formatPrecise(spanMillis)}）")
+        val spanLine = "时段：${dateTime(d.startTime)} ～ ${dateTime(d.endTime)}（跨度 ${formatPrecise(spanMillis)}）"
+        val confirmedLine = event.reportedAt?.let { "宿主上报确认：${dateTimeFormat.format(Date(it))}" }
+        val primaryLines = buildList {
+            add(normalProcessParts.joinToString(" · "))
+            add(spanLine)
+            confirmedLine?.let(::add)
+        }
+        val technicalLines = buildList {
             add("书号 ${d.bookId} · $chapterText")
             add("$vipLabel · 翻页模式 ${d.scrollMode} · 解锁状态 ${d.unlockStatus}（原因 ${d.unlockReason}）")
             d.source?.takeIf(String::isNotBlank)?.let { add("来源：$it") }
             d.extraJson?.takeIf { it.isNotBlank() && it != "{}" }?.let { add("扩展：$it") }
-            event.reportedAt?.let { add("宿主上报确认：${dateTimeFormat.format(Date(it))}") }
+        }
+        val details = buildList {
+            add(spanLine)
+            addAll(technicalLines)
+            confirmedLine?.let(::add)
         }
         return SettingsReadTimeAuditEventItem(
             id = id,
@@ -180,6 +208,9 @@ internal object ReadTimeAuditText {
             durationSummary = durationSummary,
             processSummary = processParts.joinToString(" · "),
             detailLines = details,
+            primaryLines = primaryLines,
+            abnormalLines = abnormalLines,
+            technicalLines = technicalLines,
         )
     }
 

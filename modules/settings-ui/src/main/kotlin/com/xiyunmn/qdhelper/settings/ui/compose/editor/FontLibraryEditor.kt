@@ -237,11 +237,14 @@ private fun FontLibraryActions(managing: Boolean, deleting: Boolean, canManage: 
                         val night = LocalModuleNightMode.current
                         val btnEnabled = !deleting && (if (isImport || clear) !managing else managing || canManage)
                         val (container, content, border) = when {
-                            isImport -> Triple(
-                                colors.primary.copy(alpha = if (night) .18f else .10f),
-                                colors.primary,
-                                BorderStroke(.8.dp, colors.primary.copy(alpha = if (night) .40f else .34f)),
-                            )
+                            isImport -> {
+                                val indigo = if (night) Color(0xFF818CF8) else Color(0xFF4F46E5)
+                                Triple(
+                                    indigo.copy(alpha = if (night) .17f else .10f),
+                                    indigo,
+                                    BorderStroke(.8.dp, indigo.copy(alpha = if (night) .40f else .32f)),
+                                )
+                            }
                             clear -> {
                                 val err = semanticColor(SemanticTone.Error)
                                 Triple(

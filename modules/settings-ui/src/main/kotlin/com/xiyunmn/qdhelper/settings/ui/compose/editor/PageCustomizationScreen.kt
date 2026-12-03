@@ -93,23 +93,19 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
             if (entry.focusRow == focused) entry.focusRow = null
         }
     }
-    val enabled = settings.boolean(controller.enabledKey)
     ScrollToTopContainer(entry.scroll) {
         LazyColumn(
             Modifier.fillMaxSize(), state = entry.scroll,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item("configuration") {
+            if (extraRows.isNotEmpty()) item("configuration") {
                 ConsoleSurface {
                     Column {
-                        Box(Modifier.settingsFocusHighlight(focused == row.id)) {
-                            SettingLine("启用自定义", if (controller.fixedItems) "调整书籍详情页的模块显示。" else row.summary) {
-                                Switch(enabled, { settings.putBoolean(controller.enabledKey, it) })
+                        extraRows.forEachIndexed { index, extra ->
+                            if (index > 0) {
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
                             }
-                        }
-                        extraRows.forEach { extra ->
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
                             Box(Modifier.settingsFocusHighlight(focused == extra.id)) {
                                 com.xiyunmn.qdhelper.settings.ui.compose.row.SettingsRowRenderer(extra, settings)
                             }
@@ -147,14 +143,6 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
                     }
                 }
             }
-            item("help") {
-                Text(
-                    if (enabled) "开关控制项目是否显示，修改后自动保存。"
-                    else "自定义已暂停；修改下方项目会自动启用。",
-                    Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             if (items.isEmpty()) item("empty") {
                 ConsoleSurface {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -177,7 +165,10 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
                     Row(
                         Modifier.toggleable(value = visible, role = Role.Switch) { show ->
                             val selection = updateSettingsCsvSelection(settings.string(controller.hiddenKey), valid, key = item.key, selected = !show)
-                            val success = SettingsRuntime.prefs(app).edit().putString(controller.hiddenKey, selection.serialized).putBoolean(controller.enabledKey, true).commit()
+                            val success = SettingsRuntime.prefs(app).edit()
+                                .putString(controller.hiddenKey, selection.serialized)
+                                .putBoolean(controller.enabledKey, selection.keys.isNotEmpty())
+                                .commit()
                             if (!success) settings.notify("保存失败")
                             settings.refreshValues()
                         }.alpha(if (visible) 1f else .72f).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),

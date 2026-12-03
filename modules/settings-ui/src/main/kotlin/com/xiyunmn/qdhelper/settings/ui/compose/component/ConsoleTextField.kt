@@ -61,6 +61,7 @@ internal fun ConsoleTextField(
             requester.bringIntoView()
         }
     }
+    val infoColor = semanticColor(SemanticTone.Info)
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = colors.surfaceContainerLowest,
         unfocusedContainerColor = colors.surfaceContainerLowest,
@@ -70,9 +71,10 @@ internal fun ConsoleTextField(
         unfocusedBorderColor = consoleInputBorder(focused = false),
         disabledBorderColor = consoleInputBorder(focused = false, enabled = false),
         errorBorderColor = consoleInputBorder(focused = false, isError = true),
+        focusedLeadingIconColor = infoColor,
         focusedTextColor = colors.onSurface,
         unfocusedTextColor = colors.onSurface,
-        cursorColor = colors.primary,
+        cursorColor = infoColor,
     )
     Column(modifier.bringIntoViewRequester(requester).semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -93,7 +95,7 @@ internal fun ConsoleTextField(
             textStyle = textStyle.copy(color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)),
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
             visualTransformation = visualTransformation, interactionSource = interactions,
-            cursorBrush = SolidColor(colors.primary),
+            cursorBrush = SolidColor(infoColor),
             decorationBox = { innerTextField ->
                 OutlinedTextFieldDefaults.DecorationBox(value, innerTextField, enabled, singleLine,
                     visualTransformation, interactions, isError = isError,
@@ -102,7 +104,7 @@ internal fun ConsoleTextField(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (singleLine) 9.dp else 12.dp),
                     container = {
                         OutlinedTextFieldDefaults.Container(enabled, isError, interactions, colors = fieldColors, shape = shape,
-                            focusedBorderThickness = 1.dp, unfocusedBorderThickness = 1.dp)
+                            focusedBorderThickness = 1.4.dp, unfocusedBorderThickness = 1.dp)
                     })
             })
         supportingText?.let { content ->
@@ -119,7 +121,7 @@ internal fun consoleInputBorder(focused: Boolean, enabled: Boolean = true, isErr
     return when {
         !enabled -> colors.outlineVariant.copy(alpha = .2f)
         isError -> semanticColor(SemanticTone.Error)
-        focused -> colors.primary.copy(alpha = .6f)
+        focused -> semanticColor(SemanticTone.Info).copy(alpha = .78f)
         else -> colors.outlineVariant.copy(alpha = .5f)
     }
 }
