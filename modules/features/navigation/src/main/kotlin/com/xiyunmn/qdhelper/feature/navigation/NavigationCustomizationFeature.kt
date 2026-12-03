@@ -1,6 +1,7 @@
 package com.xiyunmn.qdhelper.feature.navigation
 
 import android.app.Activity
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -27,8 +28,15 @@ object NavigationCustomizationFeature : InstallableFeature {
                 subscriptions.clear()
             }
             mainHandler.removeCallbacksAndMessages(null)
-            if (Looper.myLooper() == Looper.getMainLooper()) BottomTabCleaner.closeLayouts()
-            else mainHandler.post { BottomTabCleaner.closeLayouts() }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                BottomTabCleaner.closeLayouts()
+                HomeTopActionCustomization.closeGuards()
+            } else {
+                mainHandler.post {
+                    BottomTabCleaner.closeLayouts()
+                    HomeTopActionCustomization.closeGuards()
+                }
+            }
         }
     }
 
@@ -39,6 +47,9 @@ object NavigationCustomizationFeature : InstallableFeature {
         phase: String,
     ) {
         var installedHooks = 0
+        // Install lightweight bookshelf hooks before bottom-tab resolver hooks so top-right
+        // customization is active before the first bookshelf frame renders.
+        installedHooks += installBookshelfFragmentHooks(module, classLoader, phase)
         installedHooks += BottomTabCleaner.install(module, classLoader, phase)
         subscribeActivityCallbacks()
         ActivityLifecycleCallbacks.currentActivities().forEach { activity ->
@@ -49,6 +60,76 @@ object NavigationCustomizationFeature : InstallableFeature {
         )
     }
 
+    private fun installBookshelfFragmentHooks(
+        module: HookModule,
+        classLoader: ClassLoader,
+        phase: String,
+    ): Int {
+        val clazz = FeatureHooks.findClassOrNull(HostSymbols.Classes.BOOKSHELF_REBORN_FRAGMENT, classLoader)
+        if (clazz == null) {
+            FeatureHooks.w("Navigation bookshelf top-action hooks skipped: class not found, phase=$phase")
+            return 0
+        }
+        var installedHooks = 0
+        val onViewCreated = FeatureHooks.findDeclaredMethodOrNull(clazz, "onViewCreated", View::class.java, Bundle::class.java)
+        if (onViewCreated != null) {
+            installedHooks += UiFeatureSupport.installAfter(
+                module = module,
+                id = "ui.navigation.bookshelf.topActions.onViewCreated",
+                method = onViewCreated,
+                hookId = "qdhelper.ui.navigation_bookshelf_top_actions_on_view_created",
+                phase = phase,
+            ) { chain, _ ->
+                val root = (chain.args.getOrNull(0) as? View) ?: UiFeatureSupport.rootViewOf(chain.thisObject)
+                root?.let(HomeTopActionCustomization::applyHomeTopActionCustom) == true
+            }
+        } else {
+            FeatureHooks.w("Navigation bookshelf hook missing: onViewCreated(View, Bundle), phase=$phase")
+        }
+
+        val onViewInject = FeatureHooks.findDeclaredMethodOrNull(clazz, "onViewInject", View::class.java)
+        if (onViewInject != null) {
+            installedHooks += UiFeatureSupport.installAfter(
+                module = module,
+                id = "ui.navigation.bookshelf.topActions.onViewInject",
+                method = onViewInject,
+                hookId = "qdhelper.ui.navigation_bookshelf_top_actions_on_view_inject",
+                phase = phase,
+            ) { chain, _ ->
+                val root = (chain.args.getOrNull(0) as? View) ?: UiFeatureSupport.rootViewOf(chain.thisObject)
+                root?.let(HomeTopActionCustomization::applyHomeTopActionCustom) == true
+            }
+        } else {
+            FeatureHooks.w("Navigation bookshelf hook missing: onViewInject(View), phase=$phase")
+        }
+
+        val updateGameIcon = FeatureHooks.findDeclaredMethodOrNull(clazz, "updateGameIcon")
+        if (updateGameIcon != null) {
+            installedHooks += UiFeatureSupport.installAround(
+                module = module,
+                id = "ui.navigation.bookshelf.topActions.updateGameIcon",
+                method = updateGameIcon,
+                hookId = "qdhelper.ui.navigation_bookshelf_top_actions_update_game_icon",
+                phase = phase,
+            ) { chain ->
+                val root = UiFeatureSupport.rootViewOf(chain.thisObject)
+                val context = root?.context ?: HostSessionStore.contextOrNull()
+                if (HomeTopActionCustomization.shouldBlockGameIcon(context)) {
+                    root?.let(HomeTopActionCustomization::applyHomeTopActionCustom)
+                    return@installAround null
+                }
+                val result = chain.proceed()
+                if (SettingsRuntime.isHomeTopActionCustomEnabled(context)) {
+                    root?.let(HomeTopActionCustomization::applyHomeTopActionCustom)
+                }
+                result
+            }
+        } else {
+            FeatureHooks.w("Navigation bookshelf hook missing: updateGameIcon(), phase=$phase")
+        }
+        return installedHooks
+    }
+
     fun applyFromSettings(activity: Activity) {
         applyFromOwner(activity)
     }
@@ -56,6 +137,11 @@ object NavigationCustomizationFeature : InstallableFeature {
     private fun subscribeActivityCallbacks() {
         synchronized(subscriptions) {
             if (subscriptions.isNotEmpty()) return
+            ActivityLifecycleCallbacks.subscribe(
+                owner = OwnerId("navigation"),
+                id = "qdhelper.ui.activity_apply_on_create",
+                created = ::applyIfMainActivity,
+            )?.let(subscriptions::add)
             ActivityLifecycleCallbacks.subscribe(
                 owner = OwnerId("navigation"),
                 id = "qdhelper.ui.activity_apply_on_resume",
@@ -82,7 +168,7 @@ object NavigationCustomizationFeature : InstallableFeature {
     }
 
     private fun scheduleApplyIfNeeded(root: View) {
-        val context = HostSessionStore.contextOrNull()
+        val context = root.context ?: HostSessionStore.contextOrNull()
         if (!SettingsRuntime.isHomeTopActionCustomEnabled(context) &&
             !SettingsRuntime.isBottomTabCustomEnabled(context) &&
             !SettingsRuntime.isBottomTabHideActivityEnabled(context) &&

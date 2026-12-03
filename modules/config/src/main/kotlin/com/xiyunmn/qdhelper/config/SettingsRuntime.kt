@@ -292,7 +292,9 @@ object SettingsRuntime {
     }
 
     fun isBottomTabCustomEnabled(context: Context? = null): Boolean {
-        return featureEnabled(context, SettingIds.KEY_BOTTOM_TAB_CUSTOM_ENABLED)
+        if (!isModuleEnabled(context)) return false
+        val defaultOrder = SettingCollections.BOTTOM_TAB_ITEMS.map { it.key }
+        return bottomTabHidden(context).isNotEmpty() || bottomTabOrder(context) != defaultOrder
     }
 
     fun isBottomTabHideActivityEnabled(context: Context? = null): Boolean {
@@ -308,7 +310,9 @@ object SettingsRuntime {
     }
 
     fun isHomeTopActionCustomEnabled(context: Context? = null): Boolean {
-        return featureEnabled(context, SettingIds.KEY_HOME_TOP_ACTION_CUSTOM_ENABLED)
+        if (!isModuleEnabled(context)) return false
+        val defaultOrder = SettingCollections.HOME_TOP_ACTION_ITEMS.map { it.key }
+        return homeTopActionHidden(context).isNotEmpty() || homeTopActionOrder(context) != defaultOrder
     }
 
     fun homeTopActionOrder(context: Context? = null): List<String> {
@@ -320,7 +324,8 @@ object SettingsRuntime {
     }
 
     fun isMinePageCustomEnabled(context: Context? = null): Boolean {
-        return featureEnabled(context, SettingIds.KEY_MINE_PAGE_CUSTOM_ENABLED)
+        if (!isModuleEnabled(context)) return false
+        return !prefsOrNull(context)?.getString(SettingIds.KEY_MINE_PAGE_CUSTOM_HIDDEN, "").isNullOrBlank()
     }
 
     fun isMinePageAutoRefreshDisabled(context: Context? = null): Boolean {
@@ -328,16 +333,18 @@ object SettingsRuntime {
     }
 
     fun isSelectionPageCustomEnabled(context: Context? = null): Boolean {
-        return featureEnabled(context, SettingIds.KEY_SELECTION_PAGE_CUSTOM_ENABLED)
-    }
-
-    fun isSelectionGuessWaterfallHidden(context: Context? = null): Boolean {
-        return isSelectionPageCustomEnabled(context) &&
+        if (!isModuleEnabled(context)) return false
+        return !prefsOrNull(context)?.getString(SettingIds.KEY_SELECTION_PAGE_CUSTOM_HIDDEN, "").isNullOrBlank() ||
             featureEnabled(context, SettingIds.KEY_SELECTION_PAGE_CUSTOM_HIDE_GUESS)
     }
 
+    fun isSelectionGuessWaterfallHidden(context: Context? = null): Boolean {
+        return featureEnabled(context, SettingIds.KEY_SELECTION_PAGE_CUSTOM_HIDE_GUESS)
+    }
+
     fun isBookDetailPageCustomEnabled(context: Context? = null): Boolean {
-        return featureEnabled(context, SettingIds.KEY_BOOK_DETAIL_PAGE_CUSTOM_ENABLED)
+        if (!isModuleEnabled(context)) return false
+        return !prefsOrNull(context)?.getString(SettingIds.KEY_BOOK_DETAIL_PAGE_CUSTOM_HIDDEN, "").isNullOrBlank()
     }
 
     fun isAutoSignInEnabled(context: Context? = null): Boolean {
