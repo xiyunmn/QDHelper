@@ -12,6 +12,7 @@ interface RuntimeHookHandle {
 object RuntimeHookRegistry {
     private val handles = ConcurrentHashMap<HookSignature, RuntimeHookHandle>()
     private val pendingHotReloadHandles = ConcurrentHashMap<HookSignature, RuntimeHookHandle>()
+    private val untrackedHotReloadHandles = java.util.Collections.synchronizedList(mutableListOf<RuntimeHookHandle>())
 
     fun activeHandle(id: String, executable: Executable): RuntimeHookHandle? =
         handles[HookSignature.of(id, executable)]
@@ -24,10 +25,18 @@ object RuntimeHookRegistry {
     fun prepareHotReloadReplacement(oldHandles: List<RuntimeHookHandle>) {
         handles.clear()
         pendingHotReloadHandles.clear()
+        untrackedHotReloadHandles.clear()
         oldHandles.forEach { handle ->
-            val id = runCatching { handle.id }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@forEach
-            val executable = runCatching { handle.executable }.getOrNull() ?: return@forEach
-            pendingHotReloadHandles[HookSignature.of(id, executable)] = handle
+            val id = runCatching { handle.id }.getOrNull()?.takeIf { it.isNotBlank() }
+            val executable = runCatching { handle.executable }.getOrNull()
+            if (id == null || executable == null) {
+                untrackedHotReloadHandles.add(handle)
+                return@forEach
+            }
+            val replaced = pendingHotReloadHandles.put(HookSignature.of(id, executable), handle)
+            if (replaced != null && replaced !== handle) {
+                untrackedHotReloadHandles.add(replaced)
+            }
         }
     }
 
@@ -39,8 +48,13 @@ object RuntimeHookRegistry {
     }
 
     fun drainStaleHotReloadHandles(): List<RuntimeHookHandle> {
-        val stale = pendingHotReloadHandles.values.toList()
+        val stale = ArrayList<RuntimeHookHandle>(pendingHotReloadHandles.size + untrackedHotReloadHandles.size)
+        stale.addAll(pendingHotReloadHandles.values)
         pendingHotReloadHandles.clear()
+        synchronized(untrackedHotReloadHandles) {
+            stale.addAll(untrackedHotReloadHandles)
+            untrackedHotReloadHandles.clear()
+        }
         return stale
     }
 
@@ -49,6 +63,7 @@ object RuntimeHookRegistry {
     fun clearLocal() {
         handles.clear()
         pendingHotReloadHandles.clear()
+        untrackedHotReloadHandles.clear()
     }
 
     enum class Registration {
@@ -56,10 +71,14 @@ object RuntimeHookRegistry {
         Duplicate,
     }
 
-    private data class HookSignature(val id: String, val executable: String) {
+    private data class HookSignature(val id: String, val executable: String, val classLoaderId: Int) {
         companion object {
             fun of(id: String, executable: Executable): HookSignature =
-                HookSignature(id, executable.toGenericString())
+                HookSignature(
+                    id = id,
+                    executable = executable.toGenericString(),
+                    classLoaderId = System.identityHashCode(executable.declaringClass.classLoader),
+                )
         }
     }
 }

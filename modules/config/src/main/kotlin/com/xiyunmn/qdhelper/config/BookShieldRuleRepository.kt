@@ -45,7 +45,6 @@ object BookShieldRuleRepository {
         val application = context.applicationContext ?: context
         synchronized(lock) {
             if (appContext === application) return
-            appContext = application
             val migrationError = migrateLegacyRules(application)
             val internal = readOrCreateInternal(application)
             val linkedMigration = migrateLegacyLinkedDocument(application, internal.result)
@@ -57,6 +56,7 @@ object BookShieldRuleRepository {
                         linkedMigration.result.text == internal.result.text
                 },
             )
+            appContext = application
         }
     }
 
@@ -225,12 +225,14 @@ object BookShieldRuleRepository {
 
     private fun readInternalBytes(context: Context): BytesRead {
         val file = internalFile(context)
-        if (!file.isFile) return BytesRead.Missing
-        return runCatching { file.inputStream().use(::readLimited) }
-            .fold(
-                onSuccess = { BytesRead.Success(it) },
-                onFailure = { BytesRead.Failure(BookShieldYamlError("读取内部规则文件失败：${it.message}")) },
-            )
+        val atomic = AtomicFile(file)
+        return try {
+            BytesRead.Success(atomic.openRead().use(::readLimited))
+        } catch (_: java.io.FileNotFoundException) {
+            BytesRead.Missing
+        } catch (throwable: Throwable) {
+            BytesRead.Failure(BookShieldYamlError("读取内部规则文件失败：${throwable.message}"))
+        }
     }
 
     private fun readUriBytes(context: Context, uri: Uri): BytesRead = runCatching {

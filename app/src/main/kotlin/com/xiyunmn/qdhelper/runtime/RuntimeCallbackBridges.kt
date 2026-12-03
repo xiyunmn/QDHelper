@@ -231,20 +231,30 @@ object ViewLongPressCallbacks : ViewLongPressRouter {
         })
     }
 
+    private val dispatchingDepth = ThreadLocal.withInitial { 0 }
+
     fun install(module: XposedModule) {
         View::class.java.declaredMethods
             .filter { it.name == "performLongClick" && it.returnType == Boolean::class.javaPrimitiveType }
-            .forEachIndexed { index, method ->
+            .sortedBy { it.parameterCount }
+            .forEach { method ->
                 HookRuntime.hookAround(
                     module,
                     method.apply { isAccessible = true },
                     "ViewLongPressCallbacks.View.performLongClick/${method.parameterCount}",
-                    "qdhelper.runtime.view.perform_long_click.$index",
+                    "qdhelper.runtime.view.perform_long_click.${method.parameterCount}",
                 ) { chain ->
                     val view = chain.thisObject as? View ?: return@hookAround chain.proceed()
-                    when (val result = handlers.dispatch(view) { chain.proceed() as? Boolean ?: false }) {
-                        LongPressResult.Pass -> chain.proceed()
-                        is LongPressResult.Return -> result.value
+                    val depth = dispatchingDepth.get() ?: 0
+                    if (depth > 0) return@hookAround chain.proceed()
+                    dispatchingDepth.set(depth + 1)
+                    try {
+                        when (val result = handlers.dispatch(view) { chain.proceed() as? Boolean ?: false }) {
+                            LongPressResult.Pass -> chain.proceed()
+                            is LongPressResult.Return -> result.value
+                        }
+                    } finally {
+                        if (depth == 0) dispatchingDepth.remove() else dispatchingDepth.set(depth)
                     }
                 }
             }

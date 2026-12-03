@@ -151,10 +151,7 @@ internal class ResolverSession(
     ): Resolution<Method> {
         val activeFingerprint = cacheFingerprint
         val key = activeFingerprint?.let { memoryKey(spec, it) }
-        if (forceRescan) {
-            key?.let(memory::remove)
-            activeFingerprint?.let { cache.delete(spec, it) }
-        } else {
+        if (!forceRescan) {
             key?.let { memoryKey ->
                 memory[memoryKey]?.takeIf { valid(spec, it) }?.let { methods ->
                     return buildResolution(spec, methods, Resolution.Source.MEMORY)
@@ -199,13 +196,22 @@ internal class ResolverSession(
         val methods = scan.result.methods
         when (scan.result.status) {
             CandidateStatus.UNRESOLVED -> {
+                if (forceRescan) {
+                    key?.let(memory::remove)
+                    activeFingerprint?.let { cache.delete(spec, it) }
+                }
                 activeFingerprint?.let { cache.writeNegative(spec, it) }
                 return Resolution.Unavailable("target_unresolved:${spec.key.id.value}", true)
             }
             CandidateStatus.VERIFIER_ERROR ->
                 return Resolution.Unavailable("verifier_error:${spec.key.id.value}", false)
-            CandidateStatus.AMBIGUOUS ->
+            CandidateStatus.AMBIGUOUS -> {
+                if (forceRescan) {
+                    key?.let(memory::remove)
+                    activeFingerprint?.let { cache.delete(spec, it) }
+                }
                 return Resolution.Ambiguous(methods.size, "cardinality_violation:${spec.key.id.value}")
+            }
             CandidateStatus.PASS -> Unit
         }
         key?.let { memory[it] = methods }
@@ -260,6 +266,10 @@ private fun Resolution<Method>.isResolved(): Boolean =
 internal object ResolverSessionRegistry {
     private val lock = Any()
     private var active: ResolverSession? = null
+
+    fun activeSessionForProcess(processName: String): ResolverSession? = synchronized(lock) {
+        active?.takeIf { it.processName == processName }
+    }
 
     fun session(context: Context, classLoader: ClassLoader, processName: String): ResolverSession {
         val appContext = context.applicationContext ?: context

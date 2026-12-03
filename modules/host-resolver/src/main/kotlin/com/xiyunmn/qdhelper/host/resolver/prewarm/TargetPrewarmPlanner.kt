@@ -58,7 +58,7 @@ object TargetPrewarmPlanner {
             val startedAt = System.currentTimeMillis()
             session.prewarm(selection.targets, selection.forceRescan) { result ->
                 session.writeFlag(PREWARM_ATTEMPTED, true)
-                if (selection.mode.coversFullCatalog && result.unavailableReason == null) {
+                if (selection.mode.coversFullCatalog && result.unavailableReason == null && result.failures == 0) {
                     markFullCatalogAttempted(session, selection.mode)
                 }
                 if (result.failures > 0 || result.unavailableReason != null) {
@@ -95,7 +95,8 @@ object TargetPrewarmPlanner {
             DexKitAvailability.unavailableReason(appContext, processName)
         }
         val targets = HostTargetCatalog.forProcess(processName)
-        val session = appContext?.let { ResolverSessionRegistry.session(it, it.classLoader, processName) }
+        val session = ResolverSessionRegistry.activeSessionForProcess(processName)
+            ?: appContext?.let { ResolverSessionRegistry.session(it, it.classLoader, processName) }
         val rules = targets.map { spec ->
             val matchedNames = session?.cachedMethodNames(spec).orEmpty()
             ResolverRuleState(
@@ -137,8 +138,17 @@ object TargetPrewarmPlanner {
         val session = ResolverSessionRegistry.session(appContext, classLoader, processName)
         session.prewarm(HostTargetCatalog.forProcess(processName), forceRescan = true) { result ->
             session.writeFlag(PREWARM_ATTEMPTED, true)
-            if (result.unavailableReason == null) {
+            if (result.unavailableReason == null && result.failures == 0) {
                 markFullCatalogAttempted(session, TargetPrewarmMode.FORCED_FULL)
+            }
+            if (result.newlyResolvedTargetIds.isNotEmpty()) {
+                ResolverInstallRetryEvents.publish(
+                    ResolverInstallRetryEvent(
+                        processName = processName,
+                        owners = result.newlyResolvedOwners,
+                        targetIds = result.newlyResolvedTargetIds,
+                    ),
+                )
             }
             onDone(result.hits, result.failures, result.unavailableReason)
         }

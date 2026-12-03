@@ -14,7 +14,8 @@ sealed interface MemberRead {
 object ReflectionAccess {
     private val classes = ConcurrentHashMap<LoaderClassKey, Class<*>>()
     private val declaredMethods = ConcurrentHashMap<DeclaredMethodKey, Method>()
-    private val namedMethods = ConcurrentHashMap<NamedMethodKey, Method>()
+    private val uniqueMethods = ConcurrentHashMap<UniqueMethodKey, Method>()
+    private val compatibleMethods = ConcurrentHashMap<NamedMethodKey, Method>()
     private val fields = ConcurrentHashMap<FieldKey, Field>()
 
     fun findClass(loader: ClassLoader, name: String): Class<*>? {
@@ -32,10 +33,10 @@ object ReflectionAccess {
     }
 
     fun uniqueMethod(owner: Class<*>, name: String, parameterCount: Int): Method? {
-        val key = NamedMethodKey(owner, name, List(parameterCount) { null })
-        namedMethods[key]?.let { return it }
+        val key = UniqueMethodKey(owner, name, parameterCount)
+        uniqueMethods[key]?.let { return it }
         val candidates = hierarchyMethods(owner).filter { it.name == name && it.parameterCount == parameterCount }
-        return candidates.singleOrNull()?.makeAccessible()?.also { namedMethods[key] = it }
+        return candidates.singleOrNull()?.makeAccessible()?.also { uniqueMethods[key] = it }
     }
 
     fun methodsNamed(owner: Class<*>, name: String): List<Method> =
@@ -44,7 +45,7 @@ object ReflectionAccess {
     fun compatibleMethod(owner: Class<*>, name: String, args: Array<out Any?>): Method? {
         val argumentTypes = args.map { it?.javaClass }
         val key = NamedMethodKey(owner, name, argumentTypes)
-        namedMethods[key]?.let { return it }
+        compatibleMethods[key]?.let { return it }
         val candidates = hierarchyMethods(owner)
             .filter { it.name == name && it.parameterCount == args.size }
             .filter { method -> method.parameterTypes.indices.all { compatible(method.parameterTypes[it], args[it]) } }
@@ -52,7 +53,7 @@ object ReflectionAccess {
             .map { it to specificityScore(it, args) }
             .sortedByDescending { it.second }
         val selected = best.firstOrNull()?.takeIf { first -> best.count { it.second == first.second } == 1 }?.first
-        return selected?.makeAccessible()?.also { namedMethods[key] = it }
+        return selected?.makeAccessible()?.also { compatibleMethods[key] = it }
     }
 
     fun field(owner: Class<*>, name: String): Field? {
@@ -70,11 +71,14 @@ object ReflectionAccess {
         return null
     }
 
-    fun methodsDeclaredBy(owner: Class<*>): Array<Method> = owner.declaredMethods
+    fun methodsDeclaredBy(owner: Class<*>): Array<Method> =
+        runCatching { owner.declaredMethods }.getOrDefault(emptyArray())
 
-    fun fieldsDeclaredBy(owner: Class<*>): Array<Field> = owner.declaredFields
+    fun fieldsDeclaredBy(owner: Class<*>): Array<Field> =
+        runCatching { owner.declaredFields }.getOrDefault(emptyArray())
 
-    fun classesDeclaredBy(owner: Class<*>): Array<Class<*>> = owner.declaredClasses
+    fun classesDeclaredBy(owner: Class<*>): Array<Class<*>> =
+        runCatching { owner.declaredClasses }.getOrDefault(emptyArray())
 
     fun methodsInHierarchy(owner: Class<*>): List<Method> = hierarchyMethods(owner).map { it.makeAccessible() }
 
@@ -82,7 +86,7 @@ object ReflectionAccess {
         val result = mutableListOf<Field>()
         var current: Class<*>? = owner
         while (current != null) {
-            result += current.declaredFields.map { it.makeAccessible() }
+            result += fieldsDeclaredBy(current).map { it.makeAccessible() }
             current = current.superclass
         }
         return result
@@ -121,7 +125,8 @@ object ReflectionAccess {
     fun clear() {
         classes.clear()
         declaredMethods.clear()
-        namedMethods.clear()
+        uniqueMethods.clear()
+        compatibleMethods.clear()
         fields.clear()
     }
 
@@ -137,7 +142,7 @@ object ReflectionAccess {
         val methods = mutableListOf<Method>()
         var current: Class<*>? = owner
         while (current != null) {
-            methods += current.declaredMethods
+            methods += methodsDeclaredBy(current)
             current = current.superclass
         }
         val unique = linkedMapOf<Triple<String, List<Class<*>>, Class<*>>, Method>()
@@ -191,6 +196,12 @@ object ReflectionAccess {
         val owner: Class<*>,
         val name: String,
         val parameterTypes: List<Class<*>>,
+    )
+
+    private data class UniqueMethodKey(
+        val owner: Class<*>,
+        val name: String,
+        val parameterCount: Int,
     )
 
     private data class NamedMethodKey(
