@@ -147,7 +147,6 @@ internal class CopyDialogSession(
             val clipboard = checkNotNull(activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
             clipboard.setPrimaryClip(ClipData.newPlainText(title, content.toString()))
         }.onSuccess {
-            Toast.makeText(activity, "已复制全文", Toast.LENGTH_SHORT).show()
             requestDismiss()
         }.onFailure {
             reportError(it)

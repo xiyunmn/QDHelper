@@ -57,7 +57,7 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
     fun copyAll() {
         controller.activity.getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText("QDHelper", state.copyText))
-        controller.notify("已复制")
+            ?: controller.notify("无法访问剪贴板")
     }
 
     DisposableEffect(tool) {

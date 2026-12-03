@@ -23,9 +23,10 @@ object MaintenanceSettingsContribution : SettingsContribution {
                 SettingsRow.Action(
                     id = "maintenance.user-lookup",
                     tool = com.xiyunmn.qdhelper.feature.maintenance.ui.UserLookupTool,
-                    title = "查找用户主页",
-                    summary = "通过用户 ID 反查用户名，并打开原生个人主页。",
-                    actionText = "查找",
+                    title = "打开用户主页",
+                    summary = "输入正整数用户 ID，直接打开宿主原生个人主页。",
+                    actionText = "打开",
+                    keywords = setOf("查找用户主页", "用户查找", "用户ID", "个人主页"),
                 ),
             ),
         ),

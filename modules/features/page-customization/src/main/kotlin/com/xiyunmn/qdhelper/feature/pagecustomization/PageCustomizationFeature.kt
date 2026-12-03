@@ -260,15 +260,8 @@ object PageCustomizationFeature : InstallableFeature {
 
     private fun handlePendingPageScan(root: android.view.View?) {
         root ?: return
-        PageCustomization.consumePendingScanIfMatches(root)?.let { result ->
-            Toast.makeText(root.context, "已扫描到 ${result.count} 项", Toast.LENGTH_SHORT).show()
-        }
+        PageCustomization.consumePendingScanIfMatches(root)
     }
 
-    private fun notifyPageScanResult(context: android.content.Context?, result: PageCustomScanResult) {
-        context ?: return
-        mainHandler.post {
-            Toast.makeText(context, "已扫描到 ${result.count} 项", Toast.LENGTH_SHORT).show()
-        }
-    }
+    private fun notifyPageScanResult(context: android.content.Context?, result: PageCustomScanResult) = Unit
 }

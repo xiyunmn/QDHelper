@@ -314,8 +314,6 @@ private object ProfileUserIdViewBinder {
             clipboard.setPrimaryClip(
                 ClipData.newPlainText("userId", ProfileUserIdPolicy.clipboardText(userId)),
             )
-        }.onSuccess {
-            Toast.makeText(context, "已复制 userId", Toast.LENGTH_SHORT).show()
         }.onFailure {
             Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()
         }

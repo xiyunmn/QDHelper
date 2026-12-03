@@ -27,7 +27,7 @@ import com.xiyunmn.qdhelper.shared.compose.moduleWindowBrightness
 import java.lang.ref.WeakReference
 
 internal data class QuickShieldRule(val kind: Kind, val value: String) {
-    enum class Kind(val label: String) { TITLE("完整书名"), AUTHOR("作者"), ID("Book ID") }
+    enum class Kind(val label: String) { TITLE("完整书名"), AUTHOR("作者"), ID("书号") }
     fun present(context: Context): Boolean = when (kind) {
         Kind.TITLE -> BookListFilter.hasFullTitle(context, value)
         Kind.AUTHOR -> BookListFilter.hasAuthor(context, value)
@@ -86,8 +86,7 @@ internal object BookShieldQuickAddDialog {
                 when {
                     !saved -> "保存失败"
                     !enabled -> "规则已加入，但启用书籍屏蔽失败"
-                    remove -> "已移出屏蔽规则"
-                    else -> "已加入屏蔽规则"
+                    else -> ""
                 }
             } catch (error: Exception) {
                 FeatureHooks.w("Quick shield rule write failed: ${error.javaClass.simpleName}")
@@ -141,7 +140,7 @@ internal class QuickShieldSession(val activity: Activity, source: View, val rule
         if (disposed || activity.isDestroyed || activity.isFinishing) return
         busy = false
         refresh()
-        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+        if (message.isNotBlank()) Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
     }
     fun copy(index: Int) {
         if (disposed) return
@@ -150,7 +149,7 @@ internal class QuickShieldSession(val activity: Activity, source: View, val rule
             checkNotNull(activity.getSystemService(ClipboardManager::class.java))
                 .setPrimaryClip(ClipData.newPlainText(rule.kind.label, rule.value))
         }.isSuccess
-        Toast.makeText(activity, if (copied) "已复制${rule.kind.label}" else "复制失败", Toast.LENGTH_SHORT).show()
+        if (!copied) Toast.makeText(activity, "复制失败", Toast.LENGTH_SHORT).show()
     }
     override fun close() {
         dialog.dismissImmediately()

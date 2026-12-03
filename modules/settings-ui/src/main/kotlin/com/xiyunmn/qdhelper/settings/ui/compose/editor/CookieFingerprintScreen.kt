@@ -99,10 +99,10 @@ internal fun CookieFingerprintScreen(
     val sink = remember { SettingsResultSink<SettingsToolResult>() }
     var request by remember { mutableStateOf<AutoCloseable?>(null) }
 
-    fun copyText(label: String, text: String, toast: String) {
+    fun copyText(label: String, text: String, @Suppress("UNUSED_PARAMETER") toast: String) {
         controller.activity.getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText(label, text))
-        controller.notify(toast)
+            ?: controller.notify("无法访问剪贴板")
     }
 
     fun load() {

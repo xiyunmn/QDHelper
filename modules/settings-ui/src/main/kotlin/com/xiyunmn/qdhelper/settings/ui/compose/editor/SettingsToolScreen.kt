@@ -54,7 +54,7 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
     fun copy() {
         val text = (if (full) state.fullText else state.text).orEmpty() + state.entries.joinToString("\n\n", prefix = if (state.entries.isEmpty()) "" else "\n\n") { it.title + "\n" + it.detail }
         controller.activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("QDHelper", text))
-        controller.notify(if (full) "已复制完整信息" else "已复制")
+            ?: controller.notify("无法访问剪贴板")
     }
     fun requestCopy() {
         if (full) confirm = SettingsToolCommand("copy", "复制完整信息", "完整账号、设备身份与宿主诊断会进入系统剪贴板，请只在本机调试时使用。")

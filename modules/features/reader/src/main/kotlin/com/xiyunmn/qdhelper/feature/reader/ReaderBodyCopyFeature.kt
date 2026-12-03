@@ -178,7 +178,6 @@ object ReaderBodyCopyFeature : InstallableFeature {
             return
         }
         clipboard.setPrimaryClip(ClipData.newPlainText("正文内容", content))
-        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
     }
 
     private fun removeInjectedCopy(container: LinearLayout) {

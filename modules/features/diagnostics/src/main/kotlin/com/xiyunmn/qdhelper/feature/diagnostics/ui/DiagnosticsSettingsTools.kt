@@ -76,9 +76,7 @@ internal class ResolverSettingsTool(private val gateway: ResolverDiagnosticsGate
             REQUEST_EXPORT_RESOLVER_REPORT,
         ) { host, code, data ->
             val uri = data?.data
-            if (code != Activity.RESULT_OK || uri == null) {
-                notifyExport(host, "已取消导出")
-            } else {
+            if (code == Activity.RESULT_OK && uri != null) {
                 val context = host.applicationContext
                 if (!exportWorker.execute {
                     val message = runCatching {
@@ -195,9 +193,7 @@ internal object CookieSettingsTool : SettingsCookieDiagnosticsController {
             REQUEST_EXPORT_COOKIE_REPORT,
         ) { host, code, data ->
             val uri = data?.data
-            if (code != Activity.RESULT_OK || uri == null) {
-                notify(host, "已取消导出")
-            } else {
+            if (code == Activity.RESULT_OK && uri != null) {
                 val context = host.applicationContext
                 if (!worker.execute {
                     val message = runCatching {

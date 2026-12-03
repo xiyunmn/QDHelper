@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,11 +53,10 @@ internal fun BookShieldStatsScreen(
     val sink = remember { SettingsResultSink<SettingsToolResult>() }
     var request by remember { mutableStateOf<AutoCloseable?>(null) }
 
-    fun copyText(label: String, text: String, toast: String) {
+    fun copyText(label: String, text: String, @Suppress("UNUSED_PARAMETER") toast: String) {
         val clipboard = controller.activity.getSystemService(ClipboardManager::class.java)
         if (clipboard != null) {
             clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-            controller.notify(toast)
         } else {
             controller.notify("无法访问剪贴板")
         }
@@ -399,8 +399,8 @@ internal fun BookShieldStatsScreen(
                                     ) {
                                         SettingsSelectionContainer {
                                             Column(
-                                                Modifier.fillMaxWidth().padding(10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(7.dp),
                                             ) {
                                                 ShieldTechRow("位置键", formatTechnicalBreakable(item.locationKey), mono = true)
                                                 if (item.source.isNotEmpty()) {
@@ -410,6 +410,7 @@ internal fun BookShieldStatsScreen(
                                                     ShieldTechRow("标签", tags, mono = false)
                                                 }
                                                 item.bookId?.let { id ->
+                                                    HorizontalDivider(thickness = .5.dp, color = colors.outlineVariant.copy(alpha = .45f))
                                                     Row(
                                                         Modifier.fillMaxWidth(),
                                                         verticalAlignment = Alignment.CenterVertically,
@@ -431,7 +432,7 @@ internal fun BookShieldStatsScreen(
                                                                 Modifier.clip(RoundedCornerShape(6.dp))
                                                                     .clickable { copyText("书号", id.toString(), "已复制书号 $id") }
                                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                fontSize = 11.sp,
+                                                                fontSize = 11.5.sp,
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = infoColor,
                                                             )
@@ -554,16 +555,20 @@ private fun ShieldTechRow(label: String, value: String, mono: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = 11.5.sp, color = colors.onSurfaceVariant)
+        Text(
+            label,
+            fontSize = 11.5.sp,
+            color = colors.onSurfaceVariant,
+        )
         Text(
             value,
             Modifier.weight(1f),
             fontSize = 11.5.sp,
-            lineHeight = 16.sp,
             fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            textAlign = TextAlign.End,
             color = colors.onSurface,
         )
     }

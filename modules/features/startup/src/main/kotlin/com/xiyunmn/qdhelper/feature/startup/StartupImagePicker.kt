@@ -80,15 +80,11 @@ object StartupImagePicker {
         SettingsRuntime.putString(context, SettingIds.KEY_LOCAL_SPLASH_IMAGE_PATH, "")
         SettingsRuntime.putBoolean(context, SettingIds.KEY_LOCAL_SPLASH_IMAGE_ENABLED, false)
         FeatureHooks.i("StartupImagePicker: cleared local splash image")
-        Toast.makeText(activity, "已清除相册启动图", Toast.LENGTH_SHORT).show()
     }
 
     fun handleActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != REQUEST_CODE) return false
-        if (resultCode != Activity.RESULT_OK) {
-            Toast.makeText(activity, "未选择图片", Toast.LENGTH_SHORT).show()
-            return true
-        }
+        if (resultCode != Activity.RESULT_OK) return true
         val uri = data?.data
         if (uri == null) {
             Toast.makeText(activity, "未获取到图片", Toast.LENGTH_SHORT).show()

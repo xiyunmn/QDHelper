@@ -46,9 +46,8 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
         val listener = controller.addScanResultListener { result ->
             scope.launch(Dispatchers.Main.immediate) {
                 revision++
-                if (scanning && result.matchedPage) {
-                    settings.notify("已扫描到 ${result.count} 项")
-                    if (!controller.hasPendingScan(app)) finish()
+                if (scanning && result.matchedPage && !controller.hasPendingScan(app)) {
+                    finish()
                 }
             }
         }
@@ -56,7 +55,7 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
     }
     fun start() {
         if (controller.fixedItems) {
-            val result = controller.refreshKnownItems(app); revision++; settings.notify("已刷新 ${result.count} 项"); return
+            controller.refreshKnownItems(app); revision++; return
         }
         if (!controller.requestPendingScan(app)) { settings.notify("扫描正在进行中"); return }
         restore = controller.openHostPageForPendingScan(activity)
@@ -74,7 +73,7 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
                         scope.launch(Dispatchers.Main.immediate) {
                             if (scanning && result != null) { revision++; if (!controller.hasPendingScan(app)) finish() }
                         }
-                    } else controller.consumePendingScanIfMatches(root)?.let { revision++; settings.notify("已扫描到 ${it.count} 项") }
+                    } else controller.consumePendingScanIfMatches(root)?.let { revision++ }
                 }
                 // An asynchronous host result may arrive after the last scheduled attempt.
                 if (controller.hasPendingScan(app)) delay(10_000)
@@ -187,6 +186,6 @@ internal fun PageCustomizationScreen(row: SettingsRow.PageCustomization, setting
         }
     }
     if (clear) ConsoleConfirmationDialog("清空${controller.label}配置？", "将删除候选项记录和隐藏选择。", "清空",
-        onConfirm = { finish(); settings.notify(if (controller.clear(app)) "已清空" else "清空失败"); revision++; settings.refreshValues(); clear = false },
+        onConfirm = { finish(); if (!controller.clear(app)) settings.notify("清空失败"); revision++; settings.refreshValues(); clear = false },
         onDismiss = { clear = false }, tone = SemanticTone.Error)
 }

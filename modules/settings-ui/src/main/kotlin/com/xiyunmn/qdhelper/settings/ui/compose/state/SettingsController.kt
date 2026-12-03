@@ -87,7 +87,6 @@ internal class SettingsController(activity: Activity, val catalog: SettingsPrese
         val success = if (row.key in SettingCollections.SPLASH_SOURCE_TOGGLE_KEYS) SettingsRuntime.putExclusiveSplashToggle(app, row.key, enabled)
         else SettingsRuntime.putBoolean(app, row.key, enabled)
         if (success) row.onChanged?.run(scope, enabled) else notify("保存失败")
-        if (success) SettingsApplyPolicy.mode(row).takeIf { it == com.xiyunmn.qdhelper.settings.ui.compose.presentation.ApplyMode.PageReload || it == com.xiyunmn.qdhelper.settings.ui.compose.presentation.ApplyMode.NextColdStart }?.let { notify("已保存，${it.label}") }
         refreshValues()
     }
     fun putBoolean(key: String, enabled: Boolean): Boolean = SettingsRuntime.putBoolean(app, key, enabled).also { if (!it) notify("保存失败"); refreshValues() }

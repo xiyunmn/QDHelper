@@ -46,7 +46,7 @@ internal object BookShieldWordRangeTool : SettingsToolController {
         if (!worker.execute {
             val saved = BookShieldRuleRepository.update(context) { it.copy(wordsAtMost = rule.atMost, wordsAtLeast = rule.atLeast) }
             result(
-                if (saved is BookShieldRuleOperationResult.Success) SettingsToolResult(message = "字数屏蔽范围已保存", close = true)
+                if (saved is BookShieldRuleOperationResult.Success) SettingsToolResult(close = true)
                 else SettingsToolResult(read(context).copy(error = (saved as BookShieldRuleOperationResult.Failure).error.displayMessage())),
             )
         }) result(SettingsToolResult(message = "保存未启动，请重新打开设置"))
@@ -160,9 +160,7 @@ internal object BookShieldStatsTool : SettingsBookShieldStatsController {
             REQUEST_EXPORT_SHIELD_STATS,
         ) { host, code, data ->
             val uri = data?.data
-            if (code != Activity.RESULT_OK || uri == null) {
-                notifyExport(host, "已取消导出")
-            } else {
+            if (code == Activity.RESULT_OK && uri != null) {
                 val context = host.applicationContext
                 if (!exportWorker.execute {
                     val message = runCatching {
@@ -200,7 +198,7 @@ internal object BookShieldStatsTool : SettingsBookShieldStatsController {
             mutation = Long.MIN_VALUE
             statsMutation = Long.MIN_VALUE
         }
-        result(SettingsToolResult(read(activity.applicationContext), "已清空统计"))
+        result(SettingsToolResult(read(activity.applicationContext)))
         return null
     }
 

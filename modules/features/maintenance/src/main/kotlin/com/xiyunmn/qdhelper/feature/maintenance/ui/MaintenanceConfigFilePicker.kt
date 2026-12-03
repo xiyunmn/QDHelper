@@ -141,16 +141,12 @@ internal object MaintenanceConfigFilePicker {
     }
 
     private fun handleExportResult(activity: Activity, resultCode: Int, data: Intent?): Boolean {
-        if (resultCode != Activity.RESULT_OK) {
-            showToast(activity, "已取消导出")
-            return true
-        }
+        if (resultCode != Activity.RESULT_OK) return true
         val uri = data?.data
         if (uri == null) {
             showToast(activity, "未获取到保存位置")
             return true
         }
-        showToast(activity, "正在导出配置")
         worker.execute {
             val result = writeExport(activity, uri)
             activity.runOnUiThread { showToast(activity, result.message, long = !result.success) }
@@ -174,16 +170,12 @@ internal object MaintenanceConfigFilePicker {
     private fun handleImportResult(activity: Activity, resultCode: Int, data: Intent?): Boolean {
         val refresh = pendingImportRefresh
         pendingImportRefresh = null
-        if (resultCode != Activity.RESULT_OK) {
-            showToast(activity, "已取消导入")
-            return true
-        }
+        if (resultCode != Activity.RESULT_OK) return true
         val uri = data?.data
         if (uri == null) {
             showToast(activity, "未获取到配置文件")
             return true
         }
-        showToast(activity, "正在导入配置")
         worker.execute {
             val result = readAndImport(activity, uri)
             activity.runOnUiThread {
@@ -208,16 +200,12 @@ internal object MaintenanceConfigFilePicker {
     }
 
     private fun handleBookShieldRulesExportResult(activity: Activity, resultCode: Int, data: Intent?): Boolean {
-        if (resultCode != Activity.RESULT_OK) {
-            showToast(activity, "已取消导出")
-            return true
-        }
+        if (resultCode != Activity.RESULT_OK) return true
         val uri = data?.data
         if (uri == null) {
             showToast(activity, "未获取到保存位置")
             return true
         }
-        showToast(activity, "正在导出内容屏蔽规则")
         worker.execute {
             val result = writeBookShieldRulesExport(activity, uri)
             activity.runOnUiThread { showToast(activity, result.message, long = !result.success) }
@@ -241,16 +229,12 @@ internal object MaintenanceConfigFilePicker {
     private fun handleBookShieldRulesImportResult(activity: Activity, resultCode: Int, data: Intent?): Boolean {
         val refresh = pendingRuleImportRefresh
         pendingRuleImportRefresh = null
-        if (resultCode != Activity.RESULT_OK) {
-            showToast(activity, "已取消导入")
-            return true
-        }
+        if (resultCode != Activity.RESULT_OK) return true
         val uri = data?.data
         if (uri == null) {
             showToast(activity, "未获取到规则文件")
             return true
         }
-        showToast(activity, "正在导入内容屏蔽规则")
         worker.execute {
             val result = readAndImportBookShieldRules(activity, uri)
             activity.runOnUiThread {

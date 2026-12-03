@@ -317,8 +317,11 @@ private object ProfileH5LongPress {
                     is ProfileH5ActionTarget.UserId -> {
                         if (!SettingsRuntime.isProfileUserIdEnabled(context)) return@evaluate
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("userId", target.value))
-                        Toast.makeText(context, "已复制 userId", Toast.LENGTH_SHORT).show()
+                        if (clipboard == null) {
+                            Toast.makeText(context, "复制失败", Toast.LENGTH_SHORT).show()
+                        } else {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("userId", target.value))
+                        }
                     }
 
                     null -> Unit

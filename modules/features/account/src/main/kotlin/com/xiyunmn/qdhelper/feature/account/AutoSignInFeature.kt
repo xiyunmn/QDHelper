@@ -291,7 +291,7 @@ object AutoSignInFeature : InstallableFeature {
             return
         }
         FeatureHooks.i("Auto sign-in real check-in request launched: reason=$reason, user=${userId.masked()}")
-        showToast(activity, context, "自动签到请求已发起")
+        // Request dispatched silently; final sign-in result/failure still notifies as configured.
     }
 
     private fun composeNetworkSchedulerIfAvailable(observable: Any, classLoader: ClassLoader): Any {

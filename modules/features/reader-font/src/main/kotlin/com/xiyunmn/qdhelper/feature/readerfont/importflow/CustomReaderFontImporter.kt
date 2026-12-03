@@ -66,7 +66,6 @@ internal object CustomReaderFontImporter {
             return false
         }
         if (resultCode != Activity.RESULT_OK) {
-            Toast.makeText(activity, "未选择字体文件", Toast.LENGTH_SHORT).show()
             return true
         }
         val uris = selectedUris(data)

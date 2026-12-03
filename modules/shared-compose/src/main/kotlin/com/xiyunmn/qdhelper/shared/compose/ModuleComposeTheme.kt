@@ -82,8 +82,8 @@ fun moduleColorScheme(palette: ModuleHostPalette): ColorScheme {
     val onBrand = if (brand.luminance() > 0.4f) Color.Black else Color.White
     val onError = if (error.luminance() > 0.4f) Color.Black else Color.White
     val cardSurface = if (palette.night) lerp(surface, text, 0.055f) else lerp(surface, Color.White, 0.78f)
-    // Recessed container sits one step darker than cardSurface so disabled/hidden items never appear brighter.
-    val recessedSurface = if (palette.night) lerp(surface, text, 0.028f) else lerp(surface, text, 0.045f)
+    // Recessed container sits one soft step cooler/darker than cardSurface so nested trays and popups stay crisp, never heavy.
+    val recessedSurface = if (palette.night) lerp(surface, text, 0.032f) else lerp(cardSurface, Color(0xFFDCE2EC), 0.28f)
     val base = if (palette.night) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = brand,

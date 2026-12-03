@@ -149,7 +149,7 @@ internal object ReadTimeAuditTool : SettingsReadTimeAuditController {
         }
         val user = ReadTimeRuntime.userId(app)
         val cleared = user != null && ReadTimeRuntime.session(app)?.clearAudit(user) == true
-        result(SettingsToolResult(read(app), if (cleared) "已清空记录；原始阅读明细与自动倍率上限保留" else "清空未完成，请确认当前账号后重试"))
+        result(SettingsToolResult(read(app), if (cleared) "" else "清空未完成，请确认当前账号后重试"))
         return null
     }
 }

@@ -306,10 +306,8 @@ private fun DocumentEditor(row: SettingsRow.DocumentEditor, controller: Settings
     fun copyFilePath() {
         val path = state.sourcePath ?: return
         controller.activity.getSystemService(ClipboardManager::class.java)
-            ?.let { clipboard ->
-                clipboard.setPrimaryClip(ClipData.newPlainText("规则文件路径", path))
-                controller.notify("已复制文件路径")
-            } ?: controller.notify("无法访问剪贴板")
+            ?.setPrimaryClip(ClipData.newPlainText("规则文件路径", path))
+            ?: controller.notify("无法访问剪贴板")
     }
 
     val density = LocalDensity.current
