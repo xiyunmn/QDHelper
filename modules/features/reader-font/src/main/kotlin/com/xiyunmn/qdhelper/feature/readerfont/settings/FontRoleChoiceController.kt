@@ -29,6 +29,12 @@ internal class FontRoleChoiceController(
         FontRole.GLOBAL_EMPHASIS -> "沿用常规字体，保留强调字重"
     }
 
+    override fun peekPreview(key: String?): SettingsFontPreview? {
+        val path = key?.takeIf(String::isNotBlank) ?: return null
+        val face = FontTypefaceCache.peek(path, if (role == FontRole.GLOBAL_EMPHASIS) Typeface.BOLD else null) ?: return null
+        return SettingsFontPreview(face)
+    }
+
     override fun preview(context: Context, key: String?): SettingsFontPreview {
         val path = key ?: if (role == FontRole.GLOBAL_EMPHASIS) {
             FontSelectionStore.selectedPath(context, FontRole.GLOBAL_REGULAR).takeIf(String::isNotBlank)

@@ -56,14 +56,30 @@ internal class StartupCropView(context: Context) : View(context) {
 
     private enum class Corner { NONE, TL, TR, BL, BR }
 
-    fun setBitmap(newBitmap: Bitmap) {
+    fun setBitmap(newBitmap: Bitmap?) {
         bitmap = newBitmap
+        if (newBitmap == null) {
+            imageRect.setEmpty()
+            cropRect.setEmpty()
+            invalidate()
+            return
+        }
         if (width > 0 && height > 0) {
             layoutImage()
             resetCrop()
             invalidate()
         } else {
             requestLayout()
+        }
+    }
+
+    override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
+        val changed = left != paddingLeft || top != paddingTop || right != paddingRight || bottom != paddingBottom
+        super.setPadding(left, top, right, bottom)
+        if (changed && bitmap != null && width > 0 && height > 0) {
+            layoutImage()
+            resetCrop()
+            invalidate()
         }
     }
 
@@ -98,14 +114,16 @@ internal class StartupCropView(context: Context) : View(context) {
     }
 
     private fun layoutImage() {
-        val bmp = bitmap ?: return
-        val viewW = width.toFloat()
-        val viewH = height.toFloat()
+        val bmp = bitmap?.takeIf { !it.isRecycled } ?: return
+        val contentLeft = paddingLeft.toFloat()
+        val contentTop = paddingTop.toFloat()
+        val viewW = (width - paddingLeft - paddingRight).coerceAtLeast(1).toFloat()
+        val viewH = (height - paddingTop - paddingBottom).coerceAtLeast(1).toFloat()
         val scale = min(viewW / bmp.width, viewH / bmp.height)
         val drawW = bmp.width * scale
         val drawH = bmp.height * scale
-        val left = (viewW - drawW) / 2f
-        val top = (viewH - drawH) / 2f
+        val left = contentLeft + (viewW - drawW) / 2f
+        val top = contentTop + (viewH - drawH) / 2f
         imageRect.set(left, top, left + drawW, top + drawH)
     }
 
@@ -127,7 +145,7 @@ internal class StartupCropView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val bmp = bitmap ?: return
+        val bmp = bitmap?.takeIf { !it.isRecycled } ?: return
         canvas.drawBitmap(bmp, null, imageRect, imagePaint)
         // 四周压暗，突出裁剪框。
         canvas.drawRect(imageRect.left, imageRect.top, imageRect.right, cropRect.top, dimPaint)

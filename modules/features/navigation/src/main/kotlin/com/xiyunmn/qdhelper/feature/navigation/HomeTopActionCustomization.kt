@@ -85,11 +85,15 @@ object HomeTopActionCustomization {
     ): Boolean {
         var changed = false
         items.forEach { (key, view) ->
-            if (view != null && state.forcedHiddenKeys.remove(key) && view.visibility != View.VISIBLE) {
-                view.visibility = View.VISIBLE
+            val snapshot = state.hiddenSnapshots.remove(key) ?: return@forEach
+            if (view != null && snapshot.viewRef.get() === view && view.visibility == View.GONE &&
+                snapshot.previousVisibility != View.GONE
+            ) {
+                view.visibility = snapshot.previousVisibility
                 changed = true
             }
         }
+        state.hiddenSnapshots.clear()
         if (state.reordered) {
             changed = reorderChildren(container, defaultOrder, items) || changed
             state.reordered = false
@@ -108,14 +112,23 @@ object HomeTopActionCustomization {
         items.forEach { (key, view) ->
             if (view == null) return@forEach
             if (key in hiddenKeys) {
-                state.forcedHiddenKeys.add(key)
+                val existing = state.hiddenSnapshots[key]
                 if (view.visibility != View.GONE) {
+                    if (existing == null || existing.viewRef.get() !== view) {
+                        state.hiddenSnapshots[key] = HiddenViewSnapshot(WeakReference(view), view.visibility)
+                    }
                     view.visibility = View.GONE
                     changed = true
+                } else if (existing != null && existing.viewRef.get() !== view) {
+                    // Host replaced the view with an already-GONE instance; drop stale snapshot.
+                    state.hiddenSnapshots.remove(key)
                 }
-            } else if (state.forcedHiddenKeys.remove(key)) {
-                if (view.visibility != View.VISIBLE) {
-                    view.visibility = View.VISIBLE
+            } else {
+                val snapshot = state.hiddenSnapshots.remove(key)
+                if (snapshot != null && snapshot.viewRef.get() === view && view.visibility == View.GONE &&
+                    snapshot.previousVisibility != View.GONE
+                ) {
+                    view.visibility = snapshot.previousVisibility
                     changed = true
                 }
             }
@@ -170,8 +183,13 @@ object HomeTopActionCustomization {
         }
     }
 
+    private data class HiddenViewSnapshot(
+        val viewRef: WeakReference<View>,
+        val previousVisibility: Int,
+    )
+
     private class ContainerState {
-        val forcedHiddenKeys = mutableSetOf<String>()
+        val hiddenSnapshots = mutableMapOf<String, HiddenViewSnapshot>()
         var reordered: Boolean = false
         var guard: ContainerGuard? = null
     }

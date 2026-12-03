@@ -5,12 +5,15 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import com.xiyunmn.qdhelper.feature.readerfont.ui.CustomReaderFontPanelInjector
+import com.xiyunmn.qdhelper.hook.concurrency.ManagedExecutor
 import com.xiyunmn.qdhelper.shared.io.OemFilePickerLauncher
 import com.xiyunmn.qdhelper.shared.fonts.FontImportResult
 import com.xiyunmn.qdhelper.shared.fonts.FontLibraryStore
+import java.lang.ref.WeakReference
 
 internal object CustomReaderFontImporter {
     const val REQUEST_CODE = 0x514446
+    private val importWorker = ManagedExecutor("feature.reader-font.import", "QDHelper-FontImport")
 
     private val FONT_MIME_TYPES = arrayOf(
         "font/ttf",
@@ -73,24 +76,34 @@ internal object CustomReaderFontImporter {
             Toast.makeText(activity, "未获取到字体文件", Toast.LENGTH_SHORT).show()
             return true
         }
-        var successCount = 0
-        var lastFailure: String? = null
-        uris.forEach { uri ->
-            when (val result = FontLibraryStore.importFromUri(activity, uri)) {
-                is FontImportResult.Success -> {
-                    successCount += 1
+        val appContext = activity.applicationContext
+        val hostRef = WeakReference(activity)
+        val accepted = importWorker.execute {
+            var successCount = 0
+            var lastFailure: String? = null
+            uris.forEach { uri ->
+                when (val result = FontLibraryStore.importFromUri(appContext, uri)) {
+                    is FontImportResult.Success -> successCount += 1
+                    is FontImportResult.Failure -> lastFailure = result.message
                 }
-                is FontImportResult.Failure -> lastFailure = result.message
+            }
+            val message = when {
+                successCount > 1 -> "已导入 $successCount 个字体，请返回选择使用字体"
+                successCount == 1 -> "已导入字体，请返回选择使用字体"
+                else -> lastFailure ?: "导入字体失败"
+            }
+            hostRef.get()?.let { host ->
+                host.runOnUiThread {
+                    if (host.isDestroyed || host.isFinishing) return@runOnUiThread
+                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                    if (successCount > 0) {
+                        CustomReaderFontPanelInjector.refreshVisible(host)
+                    }
+                }
             }
         }
-        val message = when {
-            successCount > 1 -> "已导入 $successCount 个字体，请返回选择使用字体"
-            successCount == 1 -> "已导入字体，请返回选择使用字体"
-            else -> lastFailure ?: "导入字体失败"
-        }
-        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
-        if (successCount > 0) {
-            CustomReaderFontPanelInjector.refreshVisible(activity)
+        if (!accepted) {
+            Toast.makeText(appContext, "字体导入未启动，请重试", Toast.LENGTH_SHORT).show()
         }
         return true
     }

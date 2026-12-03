@@ -20,26 +20,41 @@ object FontTypefaceCache {
     )
 
     private val cache = LinkedHashMap<CacheKey, Typeface>(MAX_ENTRIES, 0.75f, true)
+    private var clearGeneration: Long = 0L
+    private val pathGenerations = HashMap<String, Long>()
     @Suppress("unused")
     private val changeSubscription = FontLibraryChanges.addListener(::clear)
 
     /** Fast non-blocking memory lookup for UI frames; returns null on cache miss without disk parsing. */
     fun peek(path: String, style: Int? = null, weight: Int = 0, isolationKey: String? = null): Typeface? {
-        if (path.isBlank()) return null
+        val normalized = FontLibraryStore.normalizePath(path)
+        if (normalized.isBlank()) return null
         synchronized(cache) {
-            for ((key, value) in cache) {
-                if (key.path == path && key.style == style && key.weight == weight && key.isolationKey == isolationKey) {
-                    return value
+            var matchedKey: CacheKey? = null
+            for (key in cache.keys) {
+                if (key.path == normalized && key.style == style && key.weight == weight && key.isolationKey == isolationKey) {
+                    matchedKey = key
+                    break
                 }
             }
+            // Lookup via get() after iteration finishes so LinkedHashMap updates access-order LRU.
+            return matchedKey?.let { cache[it] }
         }
-        return null
     }
 
     fun load(path: String, style: Int? = null, weight: Int = 0, isolationKey: String? = null): Typeface? {
-        if (path.isBlank()) return null
-        val file = File(path)
+        val normalized = FontLibraryStore.normalizePath(path)
+        if (normalized.isBlank()) return null
+        val startClearGen: Long
+        val startPathGen: Long
+        synchronized(cache) {
+            startClearGen = clearGeneration
+            startPathGen = pathGenerations[normalized] ?: 0L
+        }
+        val file = File(normalized)
+        if (!FontLibraryStore.isFontFile(file.name)) return null
         val signature = FontLibraryStore.fileSignature(file) ?: return null
+        if (signature.length !in 1L..FontLibraryStore.MAX_FONT_BYTES) return null
         val key = CacheKey(signature.path, signature.length, signature.lastModified, signature.fileKey, style, weight, isolationKey)
 
         synchronized(cache) {
@@ -68,24 +83,35 @@ object FontTypefaceCache {
             null
         } ?: return null
 
-        synchronized(cache) {
-            cache[key]?.let { return it }
-            cache[key] = resolved
-            while (cache.size > MAX_ENTRIES) {
-                val iterator = cache.entries.iterator()
-                if (iterator.hasNext()) {
-                    iterator.next()
-                    iterator.remove()
+        val invalidated = synchronized(cache) {
+            val staleGeneration = clearGeneration != startClearGen || (pathGenerations[key.path] ?: 0L) != startPathGen
+            if (staleGeneration) {
+                true
+            } else {
+                cache[key]?.let { return it }
+                cache[key] = resolved
+                while (cache.size > MAX_ENTRIES) {
+                    val iterator = cache.entries.iterator()
+                    if (iterator.hasNext()) {
+                        iterator.next()
+                        iterator.remove()
+                    }
                 }
+                false
             }
-            return resolved
         }
+        if (invalidated) {
+            // Do not repopulate the cache after an invalidation; only return the face if the file is still unchanged.
+            return if (FontLibraryStore.fileSignature(file) == signature) resolved else null
+        }
+        return resolved
     }
 
     fun invalidatePath(path: String) {
         val normalized = FontLibraryStore.normalizePath(path)
         if (normalized.isBlank()) return
         synchronized(cache) {
+            pathGenerations[normalized] = (pathGenerations[normalized] ?: 0L) + 1L
             val entries = cache.keys.iterator()
             while (entries.hasNext()) {
                 if (entries.next().path == normalized) entries.remove()
@@ -94,7 +120,11 @@ object FontTypefaceCache {
     }
 
     fun clear() {
-        synchronized(cache) { cache.clear() }
+        synchronized(cache) {
+            cache.clear()
+            clearGeneration += 1L
+            pathGenerations.clear()
+        }
         FontLibraryStore.clearProbeCache()
     }
 }

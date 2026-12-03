@@ -83,7 +83,10 @@ internal class GlassActivityController(
                     val next = GlassBarSession(result.binding, flutter, ::suspend)
                     session = next
                     next.attach(configuration.effects, focused, configuration.dimensionsFor(adapter.kind), configuration.haptics)
-                    if (!suspended) FeatureHooks.i("Glass bar bound: kind=${adapter.kind}")
+                    if (!suspended) {
+                        attempts = 0
+                        FeatureHooks.i("Glass bar bound: kind=${adapter.kind}")
+                    }
                 } catch (error: Exception) {
                     session?.close()
                     session = null
@@ -112,6 +115,10 @@ internal class GlassActivityController(
         closed = true
         root.removeCallbacks(suspendAction)
         observer?.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(layoutListener)
+        val liveObserver = root.viewTreeObserver
+        if (liveObserver !== observer && liveObserver.isAlive) {
+            liveObserver.removeOnGlobalLayoutListener(layoutListener)
+        }
         observer = null
         session?.close()
         session = null

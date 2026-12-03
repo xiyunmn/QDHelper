@@ -70,13 +70,14 @@ internal class ResolverSettingsTool(private val gateway: ResolverDiagnosticsGate
     }
 
     override fun exportReport(activity: Activity) {
-        val reportText = formatExportReport(gateway.snapshot())
+        pendingExportText.set(formatExportReport(gateway.snapshot()))
         val registration = ActivityCallbacks.registerResult(
             OwnerId("diagnostics"),
             REQUEST_EXPORT_RESOLVER_REPORT,
         ) { host, code, data ->
+            val reportText = pendingExportText.getAndSet(null)
             val uri = data?.data
-            if (code == Activity.RESULT_OK && uri != null) {
+            if (code == Activity.RESULT_OK && uri != null && reportText != null) {
                 val context = host.applicationContext
                 if (!exportWorker.execute {
                     val message = runCatching {
@@ -93,6 +94,7 @@ internal class ResolverSettingsTool(private val gateway: ResolverDiagnosticsGate
             true
         }
         if (registration is ActivityResultRegistry.RegistrationResult.RequestCodeConflict) {
+            pendingExportText.set(null)
             notifyExport(activity, "报告导出暂不可用")
             return
         }
@@ -104,6 +106,7 @@ internal class ResolverSettingsTool(private val gateway: ResolverDiagnosticsGate
             addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         if (!OemFilePickerLauncher.startActivityForResult(activity, intent, REQUEST_EXPORT_RESOLVER_REPORT)) {
+            pendingExportText.set(null)
             notifyExport(activity, "无法打开文件保存位置")
         }
     }
@@ -159,12 +162,14 @@ internal class ResolverSettingsTool(private val gateway: ResolverDiagnosticsGate
 
     private companion object {
         private const val REQUEST_EXPORT_RESOLVER_REPORT = 0x514457
+        private val pendingExportText = java.util.concurrent.atomic.AtomicReference<String?>(null)
         private val exportWorker = ManagedExecutor("feature.diagnostics.resolver-export", "QDHelper-ResolverExport")
     }
 }
 
 internal object CookieSettingsTool : SettingsCookieDiagnosticsController {
     private const val REQUEST_EXPORT_COOKIE_REPORT = 0x514458
+    private val pendingExportText = java.util.concurrent.atomic.AtomicReference<String?>(null)
     private val worker = ManagedExecutor("feature.diagnostics.settings-cookie", "QDHelper-SettingsCookie")
     override val initialCommand = "load"
     override fun read(context: Context) = SettingsToolState("正在读取账号、设备身份与宿主诊断…")
@@ -188,18 +193,20 @@ internal object CookieSettingsTool : SettingsCookieDiagnosticsController {
     }
 
     override fun exportReport(activity: Activity, reportText: String) {
+        pendingExportText.set(reportText)
         val registration = ActivityCallbacks.registerResult(
             OwnerId("diagnostics"),
             REQUEST_EXPORT_COOKIE_REPORT,
         ) { host, code, data ->
+            val snapshotText = pendingExportText.getAndSet(null)
             val uri = data?.data
-            if (code == Activity.RESULT_OK && uri != null) {
+            if (code == Activity.RESULT_OK && uri != null && snapshotText != null) {
                 val context = host.applicationContext
                 if (!worker.execute {
                     val message = runCatching {
                         val stream = context.contentResolver.openOutputStream(uri, "wt")
                             ?: error("无法打开保存位置")
-                        stream.use { it.write(reportText.toByteArray(Charsets.UTF_8)) }
+                        stream.use { it.write(snapshotText.toByteArray(Charsets.UTF_8)) }
                         "诊断报告已导出"
                     }.getOrElse { "导出失败：${it.message ?: it.javaClass.simpleName}" }
                     notify(host, message)
@@ -210,6 +217,7 @@ internal object CookieSettingsTool : SettingsCookieDiagnosticsController {
             true
         }
         if (registration is ActivityResultRegistry.RegistrationResult.RequestCodeConflict) {
+            pendingExportText.set(null)
             notify(activity, "报告导出暂不可用")
             return
         }
@@ -221,6 +229,7 @@ internal object CookieSettingsTool : SettingsCookieDiagnosticsController {
             addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         if (!OemFilePickerLauncher.startActivityForResult(activity, intent, REQUEST_EXPORT_COOKIE_REPORT)) {
+            pendingExportText.set(null)
             notify(activity, "无法打开文件保存位置")
         }
     }

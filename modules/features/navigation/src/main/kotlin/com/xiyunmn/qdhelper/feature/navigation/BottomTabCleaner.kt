@@ -344,8 +344,9 @@ object BottomTabCleaner {
         val all = SettingsRuntime.isBottomTabRedDotHidden(HostSessionStore.contextOrNull())
         val candidates = if (all) listOf(row) else scanLiveTabs(row)?.filter { it.key == "mine" }?.map { it.view }.orEmpty()
         if (candidates.none(::hasVisibleBadge)) return false
+        val rebuild = resolveRuntimeMethodOrNull(strip.javaClass, "s", NavigationTargetKeys.pagerRebuild) ?: return false
         return runCatching {
-            resolveRuntimeMethod(strip.javaClass, "s", NavigationTargetKeys.pagerRebuild).invoke(strip)
+            rebuild.invoke(strip)
             true
         }.onFailure { FeatureHooks.w("Bottom tab badge refresh failed: ${it.javaClass.name}") }.getOrDefault(false)
     }
@@ -394,11 +395,11 @@ object BottomTabCleaner {
     private fun isMineTabParam(tabParam: Any?): Boolean {
         tabParam ?: return false
         return runCatching {
-            val method = resolveRuntimeMethod(
+            val method = resolveRuntimeMethodOrNull(
                 targetClass = tabParam.javaClass,
                 directName = "p",
                 key = trackerParamKey,
-            )
+            ) ?: return@runCatching false
             method.invoke(tabParam) == MINE_TAB_TRACKER_POSITION
         }.getOrDefault(false)
     }
@@ -418,20 +419,24 @@ object BottomTabCleaner {
         activity ?: return
         runCatching {
             val adapter = activity.javaClass.getMethod("getTabsPagerAdapter").invoke(activity) ?: return@runCatching
-            val tabParams = resolveRuntimeMethod(
+            val itemsMethod = resolveRuntimeMethodOrNull(
                 adapter.javaClass,
                 "j",
                 NavigationTargetKeys.adapterItems,
-            ).invoke(adapter) as? List<*>
-                ?: return@runCatching
+            ) ?: return@runCatching
+            val tabParams = itemsMethod.invoke(adapter) as? List<*> ?: return@runCatching
             tabParams.forEach { param ->
                 if (param != null && (!mineOnly || isMineTabParam(param))) {
                     clearTabParam(param)
                 }
             }
-            activity.javaClass.getMethod("getTabs").invoke(activity)?.let { tabs ->
-                resolveRuntimeMethod(tabs.javaClass, "s", NavigationTargetKeys.pagerRebuild)
-                    .invoke(tabs)
+            val tabs = activity.javaClass.getMethod("getTabs").invoke(activity) as? View ?: return@runCatching
+            val rebuildMethod = resolveRuntimeMethodOrNull(tabs.javaClass, "s", NavigationTargetKeys.pagerRebuild)
+                ?: return@runCatching
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                rebuildMethod.invoke(tabs)
+            } else {
+                tabs.post { runCatching { rebuildMethod.invoke(tabs) } }
             }
         }.onFailure { throwable ->
             FeatureHooks.w("P2 clear tab params failed: ${throwable.javaClass.name}")
@@ -440,20 +445,18 @@ object BottomTabCleaner {
 
     private fun clearTabParam(tabParam: Any) {
         runCatching {
-            resolveRuntimeMethod(
+            resolveRuntimeMethodOrNull(
                 tabParam.javaClass,
                 "z",
                 NavigationTargetKeys.setRedPoint,
                 Int::class.javaPrimitiveType ?: Int::class.java,
-            )
-                .invoke(tabParam, 0)
-            resolveRuntimeMethod(
+            )?.invoke(tabParam, 0)
+            resolveRuntimeMethodOrNull(
                 tabParam.javaClass,
                 "E",
                 NavigationTargetKeys.setTagText,
                 String::class.java,
-            )
-                .invoke(tabParam, "")
+            )?.invoke(tabParam, "")
             (FeatureHooks.allDeclaredMethods(tabParam.javaClass).firstOrNull { method ->
                 method.name == "y" && method.parameterTypes.size == 1
             }
@@ -474,16 +477,18 @@ object BottomTabCleaner {
         val context = HostSessionStore.contextOrNull()
         val custom = SettingsRuntime.isBottomTabCustomEnabled(context)
         val hideActivity = SettingsRuntime.isBottomTabHideActivityEnabled(context)
-        val container = UiFeatureSupport.findChildViewByIdName(root, "tabs")?.let(::firstLinearChild)
-            ?: UiFeatureSupport.findChildViewByIdName(root, "view_tab_title_title")?.let(::tabContainerFromTitle)
+        val strip = resolveTabStrip(root) ?: return false
+        val container = firstLinearChild(strip)
+            ?: UiFeatureSupport.findChildViewByIdName(strip, "view_tab_title_title")?.let(::tabContainerFromTitle)
             ?: return false
         // A hot replacement may inherit physically reordered children and a modified page map
         // from the old engine. Recreate native closures/arrays once before taking ownership.
-        val strip = resolveTabStrip(root) ?: return false
         if ((custom || hideActivity) && nativeRebuilt[strip] != true) {
+            val rebuild = resolveRuntimeMethodOrNull(strip.javaClass, "s", NavigationTargetKeys.pagerRebuild)
+                ?: return false
             nativeRebuilt[strip] = true
             return runCatching {
-                resolveRuntimeMethod(strip.javaClass, "s", NavigationTargetKeys.pagerRebuild).invoke(strip)
+                rebuild.invoke(strip)
                 true // The after-rebuild hook applies the layout to the fresh native children.
             }.onFailure {
                 nativeRebuilt.remove(strip)
@@ -540,13 +545,15 @@ object BottomTabCleaner {
     private fun readTabParams(activity: Any): List<*>? {
         return runCatching {
             val adapter = activity.javaClass.getMethod("getTabsPagerAdapter").invoke(activity) ?: return null
-            resolveRuntimeMethod(adapter.javaClass, "j", NavigationTargetKeys.adapterItems).invoke(adapter) as? List<*>
+            val method = resolveRuntimeMethodOrNull(adapter.javaClass, "j", NavigationTargetKeys.adapterItems) ?: return null
+            method.invoke(adapter) as? List<*>
         }.getOrNull()
     }
 
     private fun paramInt(param: Any, directName: String, key: TargetKey.MethodTarget): Int? {
         return runCatching {
-            resolveRuntimeMethod(param.javaClass, directName, key).invoke(param) as? Int
+            val method = resolveRuntimeMethodOrNull(param.javaClass, directName, key) ?: return null
+            method.invoke(param) as? Int
         }.getOrNull()
     }
 
@@ -561,11 +568,12 @@ object BottomTabCleaner {
     }
 
     private fun resolveTabStrip(root: View): View? {
-        return if (root.javaClass.name == QDReaderHost.Classes.PAGER_SLIDING_TAB_STRIP) {
-            root
-        } else {
-            UiFeatureSupport.findChildViewByIdName(root, "tabs")
+        if (root.javaClass.name == QDReaderHost.Classes.PAGER_SLIDING_TAB_STRIP) {
+            return root
         }
+        val searchRoot = UiFeatureSupport.findChildViewByIdName(root, "bottom_tab_container") ?: root
+        return UiFeatureSupport.findChildViewByIdName(searchRoot, "tabs")
+            ?.takeIf { it.javaClass.name == QDReaderHost.Classes.PAGER_SLIDING_TAB_STRIP }
     }
 
     private fun firstLinearChild(view: View): ViewGroup? {
@@ -637,19 +645,19 @@ object BottomTabCleaner {
         )
     }
 
-    private fun resolveRuntimeMethod(
+    private fun resolveRuntimeMethodOrNull(
         targetClass: Class<*>,
         directName: String,
         key: TargetKey.MethodTarget,
-        vararg parameterTypes: Class<*>,
-    ): Method {
+        @Suppress("UNUSED_PARAMETER") vararg parameterTypes: Class<*>,
+    ): Method? {
+        val loader = targetClass.classLoader ?: return null
         return HostTargetResolver.resolveMethod(
             context = HostSessionStore.contextOrNull(),
-            classLoader = targetClass.classLoader ?: error("target-classloader-not-found"),
+            classLoader = loader,
             processName = HostSessionStore.processName,
             key = key,
         )
-            ?: error("method-not-found:$directName")
     }
 
 }

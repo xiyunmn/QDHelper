@@ -92,7 +92,7 @@ internal class WelfarePageRecovery(
         callbackId: Int,
         path: WelfareClaimPath,
     ): WelfareClaimStart {
-        if (!enabled() || Looper.myLooper() != Looper.getMainLooper() || activity.isFinishing || activity.isDestroyed) {
+        if (!enabled() || callbackId <= 0 || Looper.myLooper() != Looper.getMainLooper() || activity.isFinishing || activity.isDestroyed) {
             return WelfareClaimStart()
         }
         val candidates = findWebViews(activity.window?.decorView).filter { host.url(it).isWelfareCenterUrl() }

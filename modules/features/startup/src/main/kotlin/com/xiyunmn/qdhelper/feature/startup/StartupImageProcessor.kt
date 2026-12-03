@@ -59,15 +59,11 @@ internal object StartupImageProcessor {
     }
 
     /**
-     * 顺时针旋转 90°；返回新位图，回收原位图。
+     * 顺时针旋转 90°；返回新位图，由调用方在视图切换引用后再回收原位图。
      */
     fun rotate90(source: Bitmap): Bitmap {
         val matrix = Matrix().apply { postRotate(90f) }
-        val rotated = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-        if (rotated !== source) {
-            source.recycle()
-        }
-        return rotated
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     /**

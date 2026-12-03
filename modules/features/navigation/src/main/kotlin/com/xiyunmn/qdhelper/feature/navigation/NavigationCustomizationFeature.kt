@@ -15,11 +15,16 @@ import com.xiyunmn.qdhelper.feature.api.runtime.UiFeatureSupport
 import com.xiyunmn.qdhelper.foundation.identity.OwnerId
 import com.xiyunmn.qdhelper.foundation.runtime.HostSessionStore
 import com.xiyunmn.qdhelper.host.api.symbol.HostSymbols
+import java.lang.reflect.Method
+import java.util.WeakHashMap
 
 object NavigationCustomizationFeature : InstallableFeature {
     override val name: String = "NavigationCustomizationFeature"
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val subscriptions = mutableListOf<AutoCloseable>()
+    private val blockedGameIconFragments = WeakHashMap<Any, Boolean>()
+    @Volatile
+    private var updateGameIconMethod: Method? = null
 
     init {
         FeatureResources.register("navigation-customization") {
@@ -27,6 +32,10 @@ object NavigationCustomizationFeature : InstallableFeature {
                 subscriptions.forEach { runCatching(it::close) }
                 subscriptions.clear()
             }
+            synchronized(blockedGameIconFragments) {
+                blockedGameIconFragments.clear()
+            }
+            updateGameIconMethod = null
             mainHandler.removeCallbacksAndMessages(null)
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 BottomTabCleaner.closeLayouts()
@@ -105,6 +114,8 @@ object NavigationCustomizationFeature : InstallableFeature {
 
         val updateGameIcon = FeatureHooks.findDeclaredMethodOrNull(clazz, "updateGameIcon")
         if (updateGameIcon != null) {
+            updateGameIcon.isAccessible = true
+            updateGameIconMethod = updateGameIcon
             installedHooks += UiFeatureSupport.installAround(
                 module = module,
                 id = "ui.navigation.bookshelf.topActions.updateGameIcon",
@@ -112,11 +123,22 @@ object NavigationCustomizationFeature : InstallableFeature {
                 hookId = "qdhelper.ui.navigation_bookshelf_top_actions_update_game_icon",
                 phase = phase,
             ) { chain ->
-                val root = UiFeatureSupport.rootViewOf(chain.thisObject)
+                val fragment = chain.thisObject
+                val root = UiFeatureSupport.rootViewOf(fragment)
                 val context = root?.context ?: HostSessionStore.contextOrNull()
                 if (HomeTopActionCustomization.shouldBlockGameIcon(context)) {
+                    if (fragment != null) {
+                        synchronized(blockedGameIconFragments) {
+                            blockedGameIconFragments[fragment] = true
+                        }
+                    }
                     root?.let(HomeTopActionCustomization::applyHomeTopActionCustom)
                     return@installAround null
+                }
+                if (fragment != null) {
+                    synchronized(blockedGameIconFragments) {
+                        blockedGameIconFragments.remove(fragment)
+                    }
                 }
                 val result = chain.proceed()
                 if (SettingsRuntime.isHomeTopActionCustomEnabled(context)) {
@@ -185,7 +207,22 @@ object NavigationCustomizationFeature : InstallableFeature {
     private fun apply(root: View): Boolean {
         var changed = BottomTabCleaner.refreshVisibleBadges(root)
         changed = HomeTopActionCustomization.applyHomeTopActionCustom(root) || changed
+        restoreBlockedGameIconsIfNeeded(root.context)
         changed = BottomTabCleaner.applyBottomTabCustom(root) || changed
         return changed
+    }
+
+    private fun restoreBlockedGameIconsIfNeeded(context: android.content.Context?) {
+        if (HomeTopActionCustomization.shouldBlockGameIcon(context)) return
+        val method = updateGameIconMethod ?: return
+        val pending = synchronized(blockedGameIconFragments) {
+            if (blockedGameIconFragments.isEmpty()) return
+            blockedGameIconFragments.keys.toList().also { blockedGameIconFragments.clear() }
+        }
+        pending.forEach { fragment ->
+            val root = UiFeatureSupport.rootViewOf(fragment) ?: return@forEach
+            if (!root.isAttachedToWindow) return@forEach
+            runCatching { method.invoke(fragment) }
+        }
     }
 }

@@ -154,19 +154,23 @@ internal object BookShieldStatsTool : SettingsBookShieldStatsController {
         return cachedStats
     }
 
+    private val pendingExportText = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
     override fun exportReport(activity: Activity, reportText: String) {
+        pendingExportText.set(reportText)
         val registration = ActivityCallbacks.registerResult(
             OwnerId("book-shield"),
             REQUEST_EXPORT_SHIELD_STATS,
         ) { host, code, data ->
+            val snapshotText = pendingExportText.getAndSet(null)
             val uri = data?.data
-            if (code == Activity.RESULT_OK && uri != null) {
+            if (code == Activity.RESULT_OK && uri != null && snapshotText != null) {
                 val context = host.applicationContext
                 if (!exportWorker.execute {
                     val message = runCatching {
                         val stream = context.contentResolver.openOutputStream(uri, "wt")
                             ?: error("无法打开保存位置")
-                        stream.use { it.write(reportText.toByteArray(Charsets.UTF_8)) }
+                        stream.use { it.write(snapshotText.toByteArray(Charsets.UTF_8)) }
                         "屏蔽统计报告已导出"
                     }.getOrElse { "导出失败：${it.message ?: it.javaClass.simpleName}" }
                     notifyExport(host, message)
@@ -177,6 +181,7 @@ internal object BookShieldStatsTool : SettingsBookShieldStatsController {
             true
         }
         if (registration is ActivityResultRegistry.RegistrationResult.RequestCodeConflict) {
+            pendingExportText.set(null)
             notifyExport(activity, "报告导出暂不可用")
             return
         }
@@ -188,6 +193,7 @@ internal object BookShieldStatsTool : SettingsBookShieldStatsController {
             addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         if (!OemFilePickerLauncher.startActivityForResult(activity, intent, REQUEST_EXPORT_SHIELD_STATS)) {
+            pendingExportText.set(null)
             notifyExport(activity, "无法打开文件保存位置")
         }
     }

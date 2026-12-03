@@ -270,7 +270,11 @@ object AutoInvestFeature : InstallableFeature {
         context: android.content.Context,
         verification: AutoInvestVerification?,
     ) {
-        if (!state.isInvestmentReserved(userId, bookId) || !isStillActive(userId, bridge, context)) return
+        if (!state.isInvestmentReserved(userId, bookId)) return
+        if (!isStillActive(userId, bridge, context)) {
+            state.onInvestmentAborted(userId, bookId)
+            return
+        }
         val activity = liveForegroundActivity()
         if (activity == null) {
             state.onInvestmentDeferred(userId, bookId)

@@ -165,11 +165,14 @@ object StartupImagePicker {
                     main.post {
                         if (dismissed.get() || !dialog.isShowing) {
                             if (rotated != null && rotated !== source && !rotated.isRecycled) rotated.recycle()
+                            if (!source.isRecycled) source.recycle()
+                            if (working === source) working = null
                             return@post
                         }
                         if (rotated != null) {
                             working = rotated
                             cropView.setBitmap(rotated)
+                            if (rotated !== source && !source.isRecycled) source.recycle()
                         } else {
                             Toast.makeText(activity, "旋转图片失败", Toast.LENGTH_SHORT).show()
                         }
@@ -196,11 +199,16 @@ object StartupImagePicker {
                         StartupImageAutoSync.schedule(appContext)
                     }
                     main.post {
-                        if (dismissed.get() || !dialog.isShowing) return@post
+                        if (dismissed.get() || !dialog.isShowing) {
+                            if (!source.isRecycled) source.recycle()
+                            if (working === source) working = null
+                            return@post
+                        }
                         if (saved == null) {
                             setBusyState(false)
                             Toast.makeText(activity, "保存启动图失败", Toast.LENGTH_SHORT).show()
                         } else {
+                            setBusyState(false)
                             Toast.makeText(activity, "已设为启动图，正在同步", Toast.LENGTH_SHORT).show()
                             dialog.dismiss()
                         }
@@ -242,8 +250,12 @@ object StartupImagePicker {
         dialog.setContentView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         dialog.setOnDismissListener {
             dismissed.set(true)
-            working?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
-            working = null
+            cropView.setBitmap(null)
+            // If a worker task is still reading `working`, defer recycle until its main-thread completion callback.
+            if (!busy) {
+                working?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+                working = null
+            }
         }
         dialog.setOnShowListener {
             dialog.window?.apply {

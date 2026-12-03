@@ -39,6 +39,15 @@ object FreeCopyFeature : InstallableFeature {
     private val activeMenuContent = ThreadLocal<MenuContent?>()
     private var menuFailureLogged = false
 
+    init {
+        com.xiyunmn.qdhelper.feature.api.runtime.FeatureResources.register("reader-free-copy") {
+            val snapshot = synchronized(menuCopyTargets) {
+                menuCopyTargets.values.toList().also { menuCopyTargets.clear() }
+            }
+            snapshot.forEach { runCatching(it::close) }
+        }
+    }
+
     override fun install(
         module: HookModule,
         classLoader: ClassLoader,

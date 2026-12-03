@@ -92,10 +92,10 @@ object FontSelectionStore {
         }
     }
 
-    fun select(context: Context, role: FontRole, path: String): Boolean {
+    fun select(context: Context, role: FontRole, path: String): Boolean = FontLibraryStore.withMutationLock {
         val normalizedPath = FontLibraryStore.normalizePath(path)
         if (normalizedPath.isBlank() || !FontLibraryStore.validateTypeface(File(normalizedPath))) {
-            return false
+            return@withMutationLock false
         }
         // Preserve missing/broken entries and their order; selection only appends a new path.
         val orderedFonts = appendFontWithoutReordering(
@@ -109,10 +109,10 @@ object FontSelectionStore {
             .putBoolean(role.enabledKey, true)
             .commit()
         if (saved) FontLibraryChanges.notifyChanged()
-        return saved
+        saved
     }
 
-    fun clear(context: Context, role: FontRole): Boolean {
+    fun clear(context: Context, role: FontRole): Boolean = FontLibraryStore.withMutationLock {
         val preferences = SettingsRuntime.prefs(context)
         val editor = preferences.edit()
             .putString(role.pathKey, "")
@@ -133,7 +133,7 @@ object FontSelectionStore {
         }
         val saved = editor.commit()
         if (saved) FontLibraryChanges.notifyChanged()
-        return saved
+        saved
     }
 }
 
@@ -143,11 +143,13 @@ object FontLibraryStore {
     private const val COMMITTED_MARKER = ".committed"
     private const val PART_SUFFIX = ".part"
     private const val TEMP_SUFFIX = ".tmp"
-    private const val MAX_FONT_BYTES = 80L * 1024L * 1024L
+    internal const val MAX_FONT_BYTES = 80L * 1024L * 1024L
     private const val PROBE_CACHE_LIMIT = 128
 
     private val mutationLock = Any()
     private val probeCache = LinkedHashMap<ProbeKey, FontFileState>(32, 0.75f, true)
+
+    internal inline fun <T> withMutationLock(block: () -> T): T = synchronized(mutationLock, block)
 
     /**
      * Returns all known entries, including missing or invalid files. The managed directory is
@@ -429,7 +431,8 @@ object FontLibraryStore {
                         var offset = 0
                         while (offset < bytes.size) {
                             val count = input.read(bytes, offset, bytes.size - offset)
-                            if (count <= 0) break
+                            if (count < 0) break
+                            if (count == 0) continue
                             offset += count
                         }
                         if (offset == bytes.size) bytes else null
@@ -455,9 +458,7 @@ object FontLibraryStore {
             tag == 0x4F54544F ||    // OTTO (OpenType CFF)
             tag == 0x74727565 ||    // true (Apple TrueType)
             tag == 0x74797031 ||    // typ1
-            tag == 0x74746366 ||    // ttcf (TrueType Collection)
-            tag == 0x774F4646 ||    // wOFF
-            tag == 0x774F4632       // wOF2
+            tag == 0x74746366       // ttcf (TrueType Collection)
     }
 
     private fun probeTypeface(file: File, logicalName: String = file.name): FontFileState {
@@ -483,7 +484,8 @@ object FontLibraryStore {
                         var offset = 0
                         while (offset < header.size) {
                             val count = input.read(header, offset, header.size - offset)
-                            if (count <= 0) break
+                            if (count < 0) break
+                            if (count == 0) continue
                             offset += count
                         }
                         offset == header.size
@@ -682,7 +684,8 @@ object FontLibraryStore {
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
                     val read = source.read(buffer)
-                    if (read <= 0) break
+                    if (read < 0) break
+                    if (read == 0) continue
                     copied += read.toLong()
                     if (copied > MAX_FONT_BYTES) {
                         throw FontImportException("字体文件过大")

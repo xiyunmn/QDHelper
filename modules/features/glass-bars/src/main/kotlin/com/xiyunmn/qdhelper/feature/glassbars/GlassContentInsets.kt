@@ -133,7 +133,9 @@ internal class GlassContentInsets(
             }
             if (view.isHostType(HostSymbols.Classes.FLUTTER_VIEW)) {
                 next.flutter += view
-                if (!flutter.available || !usesTexture(view)) incompatible("main.flutter-texture-or-metrics")
+                if (!flutter.available || hasSurfaceView(view)) {
+                    incompatible("main.flutter-texture-or-metrics")
+                }
                 continue
             }
             if (isVerticalScroll(view)) {
@@ -181,16 +183,12 @@ internal class GlassContentInsets(
         }
     }
 
-    private fun usesTexture(view: View): Boolean {
+    private fun hasSurfaceView(view: View): Boolean {
         val group = view as? ViewGroup ?: return false
-        var texture = false
         for (index in 0 until group.childCount) {
-            when (group.getChildAt(index)) {
-                is SurfaceView -> return false
-                is TextureView -> texture = true
-            }
+            if (group.getChildAt(index) is SurfaceView) return true
         }
-        return texture
+        return false
     }
 
     private fun isVerticalScroll(view: View): Boolean {

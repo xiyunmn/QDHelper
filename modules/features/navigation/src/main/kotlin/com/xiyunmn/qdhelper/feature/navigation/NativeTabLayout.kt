@@ -73,6 +73,11 @@ internal class NativeTabLayout(private val row: ViewGroup) : AutoCloseable {
             observer.removeOnGlobalLayoutListener(globalLayout)
             observer.removeOnPreDrawListener(preDraw)
         }
+        val liveObserver = row.viewTreeObserver
+        if (liveObserver !== observer && liveObserver.isAlive) {
+            liveObserver.removeOnGlobalLayoutListener(globalLayout)
+            liveObserver.removeOnPreDrawListener(preDraw)
+        }
         row.removeOnAttachStateChangeListener(detach)
         writtenVisibility.forEach { (view, value) ->
             if (view.visibility == value) view.visibility = visibility.getValue(view)

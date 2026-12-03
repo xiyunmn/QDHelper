@@ -387,6 +387,11 @@ internal class GlassBarSession(
             it.removeOnGlobalLayoutListener(layoutListener)
             it.removeOnPreDrawListener(drawListener)
         }
+        val liveObserver = parent.viewTreeObserver
+        if (liveObserver !== observer && liveObserver.isAlive) {
+            liveObserver.removeOnGlobalLayoutListener(layoutListener)
+            liveObserver.removeOnPreDrawListener(drawListener)
+        }
         observer = null
         bar.removeOnAttachStateChangeListener(detachListener)
         glass.close()

@@ -248,10 +248,12 @@ object BookshelfCleaner {
             "bookshelfOperationContainer",
             "operationTipIcon",
         )
-        UiFeatureSupport.findChildViewByIdName(root, "readingTimeView")?.let { readingTimeView ->
-            if (readingTimeView.visibility != View.VISIBLE) {
-                readingTimeView.visibility = View.VISIBLE
-                changed = true
+        if (!SettingsRuntime.isBookshelfReadingTimeCardHidden(HostSessionStore.contextOrNull())) {
+            UiFeatureSupport.findChildViewByIdName(root, "readingTimeView")?.let { readingTimeView ->
+                if (readingTimeView.visibility != View.VISIBLE) {
+                    readingTimeView.visibility = View.VISIBLE
+                    changed = true
+                }
             }
         }
         return changed

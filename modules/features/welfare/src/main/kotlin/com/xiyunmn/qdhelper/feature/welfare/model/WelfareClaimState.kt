@@ -83,8 +83,9 @@ internal class WelfareClaimState(
     fun decision(received: Boolean? = null): WelfareRecoveryDecision {
         if (cancelled) return WelfareRecoveryDecision.CANCELLED
         if (finished) return WelfareRecoveryDecision.FINISHED
-        // A watchdog must not reconcile before an outstanding reward request has actually ended.
-        if (results.values.any { it == null } || (!streamEnded && !timedOut)) return WelfareRecoveryDecision.WAIT
+        // A watchdog must not reconcile before an outstanding reward request has actually ended,
+        // unless the watchdog itself timed out so the page cannot stay wedged forever.
+        if (!timedOut && (results.values.any { it == null } || !streamEnded)) return WelfareRecoveryDecision.WAIT
         if (received == null) return WelfareRecoveryDecision.CHECK_CALLBACK
         val confirmed = results.isNotEmpty() && results.values.all {
             it == WelfareClaimOutcome.REWARDED || it == WelfareClaimOutcome.EMPTY
