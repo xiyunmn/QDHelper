@@ -34,6 +34,7 @@ internal class SettingsController(activity: Activity, val catalog: SettingsPrese
     fun closePanel() { closeAction?.invoke() }
     val activity get() = checkNotNull(host.get()?.takeUnless { it.isDestroyed || it.isFinishing }) { "Settings host closed" }
     private val app = activity.applicationContext
+    val appContext get() = app
     private val handler = Handler(Looper.getMainLooper())
     private val values = mutableMapOf<String, MutableState<Any>>()
     val revision = mutableIntStateOf(0)

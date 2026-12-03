@@ -43,7 +43,7 @@ internal fun BookShieldStatsScreen(
     val warningColor = semanticColor(SemanticTone.Warning)
     val successColor = semanticColor(SemanticTone.Success)
 
-    var state by remember(tool) { mutableStateOf(tool.statsState(controller.activity.applicationContext)) }
+    var state by remember(tool) { mutableStateOf(tool.statsState(controller.appContext)) }
     var busy by remember { mutableStateOf(false) }
     var query by remember(tool) { mutableStateOf("") }
     var selectedReason by remember(tool) { mutableStateOf<String?>(null) }
@@ -77,7 +77,7 @@ internal fun BookShieldStatsScreen(
     DisposableEffect(tool) {
         sink.consumer = { result ->
             busy = false
-            state = tool.statsState(controller.activity.applicationContext)
+            state = tool.statsState(controller.appContext)
             selectedReason = null
             expandedEventId = null
             if (result.message.isNotBlank()) controller.notify(result.message)
@@ -91,7 +91,7 @@ internal fun BookShieldStatsScreen(
             while (true) {
                 delay(tool.refreshIntervalMillis)
                 val updated = withContext(Dispatchers.IO) {
-                    runCatching { tool.statsState(controller.activity.applicationContext) }.getOrNull()
+                    runCatching { tool.statsState(controller.appContext) }.getOrNull()
                 }
                 if (updated != null) state = updated
             }

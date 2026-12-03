@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 internal fun ManagedListEditor(row: SettingsRow.ManagedList, controller: SettingsController, clear: (() -> Unit)? = null) {
     val entry = LocalSettingsEntry.current
     val scope = rememberCoroutineScope()
-    val context = controller.activity.applicationContext
+    val context = controller.appContext
     val fonts = row.controller as? SettingsFontLibraryController
     val dragHost = LocalSettingsDrag.current
     var revision by remember(row.id) { mutableIntStateOf(0) }

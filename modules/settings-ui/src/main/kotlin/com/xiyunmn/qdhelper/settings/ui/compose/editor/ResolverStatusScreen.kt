@@ -72,7 +72,7 @@ internal fun ResolverStatusScreen(
     val warningColor = semanticColor(SemanticTone.Warning)
     val errorColor = semanticColor(SemanticTone.Error)
 
-    var state by remember(tool) { mutableStateOf(tool.resolverState(controller.activity.applicationContext)) }
+    var state by remember(tool) { mutableStateOf(tool.resolverState(controller.appContext)) }
     var busy by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(ResolverFilter.All) }
     var query by remember { mutableStateOf("") }
@@ -102,7 +102,7 @@ internal fun ResolverStatusScreen(
     DisposableEffect(tool) {
         sink.consumer = { result ->
             busy = false
-            state = tool.resolverState(controller.activity.applicationContext)
+            state = tool.resolverState(controller.appContext)
             if (result.message.isNotBlank()) controller.notify(result.message)
             controller.refreshValues()
         }
@@ -114,7 +114,7 @@ internal fun ResolverStatusScreen(
             while (true) {
                 delay(tool.refreshIntervalMillis)
                 val updated = withContext(Dispatchers.IO) {
-                    runCatching { tool.resolverState(controller.activity.applicationContext) }.getOrNull()
+                    runCatching { tool.resolverState(controller.appContext) }.getOrNull()
                 }
                 if (updated != null) state = updated
             }

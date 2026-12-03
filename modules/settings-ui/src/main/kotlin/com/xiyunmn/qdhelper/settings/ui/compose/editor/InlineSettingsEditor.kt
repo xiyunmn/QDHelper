@@ -32,8 +32,13 @@ internal fun InlineTextSetting(row: SettingsRow, controller: SettingsController,
         if (!alwaysExpanded) ConsoleIcon(if (expanded) "up" else "down", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (expanded) {
-        var text by remember(row.id, controller.resetRevision.intValue, external) { mutableStateOf(external) }
-        var invalid by remember(row.id, controller.resetRevision.intValue, external) { mutableStateOf(false) }
+        var text by remember(row.id, controller.resetRevision.intValue) { mutableStateOf(external) }
+        var invalid by remember(row.id, controller.resetRevision.intValue) { mutableStateOf(false) }
+        LaunchedEffect(external) {
+            if (!invalid && external != text) {
+                text = external
+            }
+        }
         val single = when (row) { is SettingsRow.TextInput -> row.singleLine; is SettingsRow.SessionTextInput -> row.singleLine; else -> true }
         val hint = when (row) { is SettingsRow.TextInput -> row.hint; is SettingsRow.SessionTextInput -> row.hint; else -> "" }
         val focus = LocalFocusManager.current
@@ -115,7 +120,7 @@ internal fun InlineMultiChoice(row: SettingsRow.MultiChoice, controller: Setting
 @Composable
 internal fun ConfirmedToolAction(row: SettingsRow.Action, controller: SettingsController) {
     val tool = row.tool ?: return
-    val command = remember(tool) { tool.read(controller.activity.applicationContext).commands.single() }
+    val command = remember(tool) { tool.read(controller.appContext).commands.single() }
     var confirm by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val sink = remember(tool) { SettingsResultSink<SettingsToolResult>() }
@@ -160,10 +165,10 @@ internal fun InlineToolSetting(row: SettingsRow.Action, controller: SettingsCont
     }
     if (expanded) {
         val tool = row.tool ?: return
-        var state by remember(tool, controller.resetRevision.intValue) { mutableStateOf(tool.read(controller.activity.applicationContext)) }
+        var state by remember(tool, controller.resetRevision.intValue) { mutableStateOf(tool.read(controller.appContext)) }
         val fields = remember(tool, controller.resetRevision.intValue) { mutableStateMapOf<String, String>().apply { state.fields.forEach { put(it.id, it.value) } } }
         var busy by remember { mutableStateOf(false) }
-        val sink = remember { SettingsResultSink<SettingsToolResult>() }
+        val sink = remember(tool, controller.resetRevision.intValue) { SettingsResultSink<SettingsToolResult>() }
         var request by remember { mutableStateOf<AutoCloseable?>(null) }
         var confirm by remember { mutableStateOf<SettingsToolCommand?>(null) }
         val focus = LocalFocusManager.current
@@ -176,10 +181,10 @@ internal fun InlineToolSetting(row: SettingsRow.Action, controller: SettingsCont
                 busy = false; controller.notify("操作未完成：${it.javaClass.simpleName}"); null
             }
         }
-        DisposableEffect(tool) {
+        DisposableEffect(tool, controller.resetRevision.intValue) {
             sink.consumer = { result ->
                 busy = false
-                state = result.state ?: tool.read(controller.activity.applicationContext)
+                state = result.state ?: tool.read(controller.appContext)
                 controller.refreshValues()
                 if (result.message.isNotBlank()) controller.notify(result.message)
                 if (result.close) { entry.focusRow = null; entry.expanded[row.id] = false }

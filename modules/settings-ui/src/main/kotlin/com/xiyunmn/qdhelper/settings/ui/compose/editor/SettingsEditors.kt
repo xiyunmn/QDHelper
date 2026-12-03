@@ -70,8 +70,13 @@ private fun TextEditor(row: SettingsRow, controller: SettingsController) {
         is SettingsRow.SessionTextInput -> row.valueProvider.value(controller.activity)
         else -> return
     }
-    var text by remember(row.id, controller.resetRevision.intValue, external) { mutableStateOf(external) }
-    var invalid by remember(row.id, controller.resetRevision.intValue, external) { mutableStateOf(false) }
+    var text by remember(row.id, controller.resetRevision.intValue) { mutableStateOf(external) }
+    var invalid by remember(row.id, controller.resetRevision.intValue) { mutableStateOf(false) }
+    LaunchedEffect(external) {
+        if (!invalid && external != text) {
+            text = external
+        }
+    }
     val single = when (row) { is SettingsRow.TextInput -> row.singleLine; is SettingsRow.SessionTextInput -> row.singleLine; else -> true }
     val hint = when (row) { is SettingsRow.TextInput -> row.hint; is SettingsRow.SessionTextInput -> row.hint; else -> "" }
     val focus = LocalFocusManager.current

@@ -1,6 +1,7 @@
 package com.xiyunmn.qdhelper.settings.ui.compose.navigation
 
 import android.content.Context
+import com.xiyunmn.qdhelper.settings.api.SettingsRow
 import com.xiyunmn.qdhelper.settings.ui.compose.presentation.SettingsPresentationCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -119,9 +120,11 @@ internal object SettingsSearchStore {
                 )
             } else {
                 val row = catalog.rows[rowId] ?: return@mapNotNull null
-                val currentDestId = catalog.metadata[rowId]?.destination
-                    ?: obj.optString("destination").takeIf(String::isNotBlank)
-                    ?: return@mapNotNull null
+                val currentDestId = when (row) {
+                    is SettingsRow.PageLink -> catalog.destinationForPage(row.targetPage, subTarget)
+                    else -> catalog.metadata[rowId]?.destination
+                        ?: obj.optString("destination").takeIf(String::isNotBlank)
+                } ?: return@mapNotNull null
                 if (catalog.destinations[currentDestId] == null) return@mapNotNull null
                 val savedTitle = obj.optString("title").takeIf(String::isNotBlank)
                 val title = if (subTarget != null && savedTitle != null) savedTitle else row.title

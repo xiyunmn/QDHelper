@@ -30,7 +30,11 @@ internal class SettingsSearchIndex(catalog: SettingsPresentationCatalog) {
 
         // 1. Index individual settings rows (without polluting with ancestor category path)
         catalog.rows.values.filter { it.title.isNotBlank() }.forEach { row ->
-            val destination = catalog.metadata.getValue(row.id).destination
+            val destination = if (row is SettingsRow.PageLink) {
+                catalog.destinationForPage(row.targetPage)
+            } else {
+                catalog.metadata.getValue(row.id).destination
+            }
             val path = catalog.path(destination)
             fun addItem(
                 title: String,

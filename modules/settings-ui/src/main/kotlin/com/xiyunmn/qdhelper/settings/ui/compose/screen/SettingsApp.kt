@@ -66,7 +66,7 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     fun recordSearch(term: String) {
         val cleaned = term.trim()
         if (cleaned.isEmpty()) return
-        SettingsSearchStore.record(controller.activity.applicationContext, cleaned)
+        SettingsSearchStore.record(controller.appContext, cleaned)
         searchStoreRevision++
     }
     LaunchedEffect(searching, query) {
@@ -106,7 +106,7 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     fun openSearchResult(result: SettingsSearchResult) {
         val currentQuery = query
         if (currentQuery.isNotBlank()) recordSearch(currentQuery)
-        SettingsSearchStore.recordResult(controller.activity.applicationContext, result)
+        SettingsSearchStore.recordResult(controller.appContext, result)
         searchStoreRevision++
         val beforeSize = navigator.stack.size
         searching = false
@@ -117,6 +117,7 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
         } else {
             val row = controller.catalog.rows.getValue(result.rowId)
             if (result.subTarget != null && row is SettingsRow.ParagraphOrder) controller.openRow(row, result.subTarget)
+            else if (row is SettingsRow.PageLink) controller.openDestination(result.destination)
             else controller.openDestination(result.destination, row.id)
         }
         if (navigator.stack.size > beforeSize) {
@@ -371,11 +372,11 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
                         query = term
                     },
                     onClearHistory = {
-                        SettingsSearchStore.clearHistory(controller.activity.applicationContext)
+                        SettingsSearchStore.clearHistory(controller.appContext)
                         searchStoreRevision++
                     },
                     onClearRecentResults = {
-                        SettingsSearchStore.clearRecentResults(controller.activity.applicationContext)
+                        SettingsSearchStore.clearRecentResults(controller.appContext)
                         searchStoreRevision++
                     },
                     select = ::openSearchResult,
@@ -440,7 +441,7 @@ private fun SearchScreen(
 ) {
     val results = remember(query) { controller.search.search(query) }
     val suggestions = remember(controller.catalog, storeRevision) {
-        SettingsSearchStore.load(controller.activity.applicationContext, controller.catalog)
+        SettingsSearchStore.load(controller.appContext, controller.catalog)
     }
     val colors = MaterialTheme.colorScheme
     val accent = semanticColor(SemanticTone.Info)

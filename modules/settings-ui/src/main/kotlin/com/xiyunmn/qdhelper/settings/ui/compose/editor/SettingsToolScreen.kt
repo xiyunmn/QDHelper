@@ -44,7 +44,7 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
         return
     }
     val entry = LocalSettingsEntry.current
-    var state by remember(tool) { mutableStateOf(tool.read(controller.activity.applicationContext)) }
+    var state by remember(tool) { mutableStateOf(tool.read(controller.appContext)) }
     val fields = remember(tool) { mutableStateMapOf<String, String>().apply { state.fields.forEach { put(it.id, it.value) } } }
     var busy by remember { mutableStateOf(false) }
     var full by remember { mutableStateOf(false) }
@@ -72,7 +72,7 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
     DisposableEffect(tool) {
         sink.consumer = { result ->
             busy = false
-            state = result.state ?: tool.read(controller.activity.applicationContext)
+            state = result.state ?: tool.read(controller.appContext)
             if (result.message.isNotBlank()) controller.notify(result.message)
             controller.refreshValues()
             if (result.close) controller.navigator.back()
@@ -83,7 +83,7 @@ internal fun SettingsToolScreen(tool: SettingsToolController, controller: Settin
     LaunchedEffect(tool, busy) {
         if (tool.refreshIntervalMillis > 0 && !busy) while (true) {
             delay(tool.refreshIntervalMillis)
-            val updated = withContext(Dispatchers.IO) { runCatching { tool.read(controller.activity.applicationContext) }.getOrNull() }
+            val updated = withContext(Dispatchers.IO) { runCatching { tool.read(controller.appContext) }.getOrNull() }
             if (updated != null) state = updated
         }
     }

@@ -91,7 +91,7 @@ internal fun CookieFingerprintScreen(
     val warningColor = semanticColor(SemanticTone.Warning)
     val errorColor = semanticColor(SemanticTone.Error)
 
-    var state by remember(tool) { mutableStateOf(tool.read(controller.activity.applicationContext)) }
+    var state by remember(tool) { mutableStateOf(tool.read(controller.appContext)) }
     var busy by remember { mutableStateOf(false) }
     var full by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -118,7 +118,7 @@ internal fun CookieFingerprintScreen(
     DisposableEffect(tool) {
         sink.consumer = { result ->
             busy = false
-            state = result.state ?: tool.read(controller.activity.applicationContext)
+            state = result.state ?: tool.read(controller.appContext)
             if (result.message.isNotBlank()) controller.notify(result.message)
         }
         onDispose { sink.close(); request?.close(); request = null }

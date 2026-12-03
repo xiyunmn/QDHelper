@@ -320,7 +320,7 @@ private fun StartupImageActions(actions: List<SettingsRow.Action>, controller: S
 @Composable
 private fun ShieldOverview(controller: SettingsController) {
     val document = controller.catalog.rows.getValue("book-shield.document-editor") as SettingsRow.DocumentEditor
-    val context = controller.activity.applicationContext
+    val context = controller.appContext
     val state by produceState<SettingsDocumentState?>(null, controller.revision.intValue) {
         value = withContext(Dispatchers.IO) { runCatching { document.controller.state(context) }.getOrNull() }
     }

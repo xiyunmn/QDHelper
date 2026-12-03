@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 internal fun FontEffectsScreen(fonts: SettingsFontEffectsController, controller: SettingsController) {
     val entry = LocalSettingsEntry.current
     val coroutine = rememberCoroutineScope()
-    val context = controller.activity.applicationContext
+    val context = controller.appContext
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme

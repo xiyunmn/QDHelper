@@ -38,7 +38,7 @@ internal fun FontChoiceDialog(row: SettingsRow.DynamicChoice, fonts: SettingsFon
     controller: SettingsController, onDismiss: () -> Unit) {
     val revision = controller.revision.intValue
     val libraryRevision = rememberFontLibraryRevision(fonts)
-    val context = controller.activity.applicationContext
+    val context = controller.appContext
     val selected = remember(fonts, revision, libraryRevision) { fonts.selectedKey(context) }
     var options by remember(fonts) { mutableStateOf<List<SettingsDynamicChoiceItem>>(emptyList()) }
     var loading by remember(fonts) { mutableStateOf(true) }
