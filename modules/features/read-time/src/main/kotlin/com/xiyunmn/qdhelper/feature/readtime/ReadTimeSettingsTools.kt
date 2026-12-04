@@ -2,12 +2,30 @@ package com.xiyunmn.qdhelper.feature.readtime
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import com.xiyunmn.qdhelper.config.SettingsRuntime
+import com.xiyunmn.qdhelper.feature.api.runtime.ActivityCallbacks
+import com.xiyunmn.qdhelper.foundation.identity.OwnerId
+import com.xiyunmn.qdhelper.hook.activity.ActivityResultRegistry
+import com.xiyunmn.qdhelper.hook.concurrency.ManagedExecutor
 import com.xiyunmn.qdhelper.settings.api.*
+import com.xiyunmn.qdhelper.shared.io.OemFilePickerLauncher
+import java.lang.ref.WeakReference
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 internal object ReadTimeAuditTool : SettingsReadTimeAuditController {
     override val refreshIntervalMillis = 1500L
     override val initialCommand = "auto-query"
+    private const val REQUEST_EXPORT_READ_TIME_AUDIT = 0x51445A
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val exportWorker = ManagedExecutor("feature.read-time.export", "QDHelper-ReadTimeExport")
+    private val pendingExportText = AtomicReference<String?>(null)
 
     private data class CachedProbe(
         val userId: Long?,
@@ -151,5 +169,57 @@ internal object ReadTimeAuditTool : SettingsReadTimeAuditController {
         val cleared = user != null && ReadTimeRuntime.session(app)?.clearAudit(user) == true
         result(SettingsToolResult(read(app), if (cleared) "" else "清空未完成，请确认当前账号后重试"))
         return null
+    }
+
+    override fun exportReport(activity: Activity, reportText: String) {
+        pendingExportText.set(reportText)
+        val registration = ActivityCallbacks.registerResult(
+            OwnerId("read-time"),
+            REQUEST_EXPORT_READ_TIME_AUDIT,
+        ) { host, code, data ->
+            val snapshotText = pendingExportText.getAndSet(null)
+            val uri = data?.data
+            if (code == Activity.RESULT_OK && uri != null && snapshotText != null) {
+                val context = host.applicationContext
+                if (!exportWorker.execute {
+                    val message = runCatching {
+                        val stream = context.contentResolver.openOutputStream(uri, "wt")
+                            ?: error("无法打开保存位置")
+                        stream.use { it.write(snapshotText.toByteArray(Charsets.UTF_8)) }
+                        "上报记录报告已导出"
+                    }.getOrElse { "导出失败：${it.message ?: it.javaClass.simpleName}" }
+                    notifyExport(host, message)
+                }) {
+                    notifyExport(host, "导出未启动，请重试")
+                }
+            }
+            true
+        }
+        if (registration is ActivityResultRegistry.RegistrationResult.RequestCodeConflict) {
+            pendingExportText.set(null)
+            notifyExport(activity, "报告导出暂不可用")
+            return
+        }
+        val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, "QDHelper-read-time-$timestamp.txt")
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        if (!OemFilePickerLauncher.startActivityForResult(activity, intent, REQUEST_EXPORT_READ_TIME_AUDIT)) {
+            pendingExportText.set(null)
+            notifyExport(activity, "无法打开文件保存位置")
+        }
+    }
+
+    private fun notifyExport(activity: Activity, message: String) {
+        val ref = WeakReference(activity)
+        mainHandler.post {
+            val host = ref.get() ?: return@post
+            if (!host.isFinishing && !host.isDestroyed) {
+                Toast.makeText(host, message, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 }

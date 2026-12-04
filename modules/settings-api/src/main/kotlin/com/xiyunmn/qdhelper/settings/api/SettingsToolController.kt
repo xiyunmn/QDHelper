@@ -90,6 +90,7 @@ data class SettingsReadTimeAuditState(
 
 interface SettingsReadTimeAuditController : SettingsToolController {
     fun auditState(context: Context): SettingsReadTimeAuditState
+    fun exportReport(activity: Activity, reportText: String)
 }
 
 data class SettingsResolverRuleItem(

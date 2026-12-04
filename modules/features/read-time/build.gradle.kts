@@ -8,4 +8,5 @@ android {
 
 dependencies {
     implementation(project(":feature-api"))
+    implementation(project(":shared-io"))
 }

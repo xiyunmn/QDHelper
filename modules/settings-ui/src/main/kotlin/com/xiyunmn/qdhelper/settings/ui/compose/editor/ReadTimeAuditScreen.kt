@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,6 +24,9 @@ import com.xiyunmn.qdhelper.settings.ui.compose.component.*
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsResultSink
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
+import com.xiyunmn.qdhelper.shared.compose.ModuleDialogCard
+import com.xiyunmn.qdhelper.shared.compose.ModuleFloatingDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -30,11 +34,12 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controller: SettingsController) {
     val entry = LocalSettingsEntry.current
-    val appContext = controller.activity.applicationContext
+    val appContext = controller.appContext
     var state by remember(tool) { mutableStateOf(tool.auditState(appContext)) }
     var busy by remember { mutableStateOf(false) }
     var probing by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
     var statScope by remember(entry) { mutableStateOf("today") }
     val sink = remember { SettingsResultSink<SettingsToolResult>() }
     var request by remember { mutableStateOf<AutoCloseable?>(null) }
@@ -55,9 +60,12 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
     }
 
     fun copyAll() {
-        controller.activity.getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(ClipData.newPlainText("QDHelper", state.copyText))
-            ?: controller.notify("无法访问剪贴板")
+        val clipboard = controller.activity.getSystemService(ClipboardManager::class.java)
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("QDHelper 上报记录", state.copyText))
+        } else {
+            controller.notify("无法访问剪贴板")
+        }
     }
 
     DisposableEffect(tool) {
@@ -96,7 +104,7 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = entry.scroll,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 80.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // 1. Merged Cloud & Local Comparison + Multiplier Verification
@@ -265,18 +273,7 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
                     }
                 }
 
-                // 3. Action bar
-                item("actions") {
-                    ConsoleActionGrid(2) { index, modifier ->
-                        if (index == 0) {
-                            ConsoleActionButton("复制当前", ::copyAll, modifier, enabled = !busy, style = ConsoleButtonStyle.Tool)
-                        } else {
-                            ConsoleActionButton("清空记录", { confirmClear = true }, modifier, enabled = !busy, style = ConsoleButtonStyle.Destructive)
-                        }
-                    }
-                }
-
-                // 4. Event list
+                // 3. Event list
                 if (state.events.isEmpty()) {
                     item("empty") {
                         ConsoleSurface {
@@ -406,6 +403,38 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
                 }
             }
         }
+
+        // Bottom Floating Action Dock (consistent with DexKit / Cookie / BookShieldStats)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = colors.surfaceContainerLow,
+            shadowElevation = 6.dp,
+        ) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                HorizontalDivider(thickness = .5.dp, color = colors.outlineVariant.copy(alpha = .45f))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    ConsoleActionGrid(2) { index, modifier ->
+                        if (index == 0) {
+                            ConsoleActionButton(
+                                label = "导出报告",
+                                onClick = { showExportDialog = true },
+                                modifier = modifier.heightIn(min = 42.dp),
+                                enabled = !busy && state.copyText.isNotBlank(),
+                                style = ConsoleButtonStyle.Tool,
+                            )
+                        } else {
+                            ConsoleActionButton(
+                                label = "清空记录",
+                                onClick = { confirmClear = true },
+                                modifier = modifier.heightIn(min = 42.dp),
+                                enabled = !busy,
+                                style = ConsoleButtonStyle.Destructive,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (confirmClear) {
@@ -417,6 +446,63 @@ internal fun ReadTimeAuditScreen(tool: SettingsReadTimeAuditController, controll
             onDismiss = { confirmClear = false },
             tone = SemanticTone.Error,
         )
+    }
+
+    if (showExportDialog) {
+        val night = LocalModuleNightMode.current
+        val neutralBg = if (night) Color(0xFF2A2E38) else Color(0xFFEBF0F6)
+        val neutralFg = if (night) Color(0xFFE2E8F0) else Color(0xFF334155)
+        val neutralBorder = BorderStroke(
+            .8.dp,
+            if (night) Color(0xFF94A3B8).copy(alpha = .36f) else Color(0xFF475569).copy(alpha = .25f),
+        )
+        ModuleFloatingDialog(onDismissRequest = { showExportDialog = false }) {
+            Box(Modifier.padding(8.dp)) {
+                ModuleDialogCard {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("导出上报记录", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(
+                            "可将当前账号的云端对照、本地上报统计与近期明细保存为 .txt 文件，或直接复制到剪贴板。",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ConsoleActionButton(
+                                label = "导出为文本文件 (.txt)",
+                                onClick = {
+                                    showExportDialog = false
+                                    tool.exportReport(controller.activity, state.copyText)
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                                style = ConsoleButtonStyle.Tool,
+                            )
+                            ConsoleActionButton(
+                                label = "复制到剪贴板",
+                                onClick = {
+                                    showExportDialog = false
+                                    copyAll()
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                                style = ConsoleButtonStyle.Secondary,
+                            )
+                            FilledTonalButton(
+                                onClick = { showExportDialog = false },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = neutralBorder,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = neutralBg,
+                                    contentColor = neutralFg,
+                                ),
+                            ) {
+                                Text("取消", fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
