@@ -44,8 +44,16 @@ object BookShieldQuickAddFeature : InstallableFeature {
             enabled = { it.javaClass.name == FlutterBookDetailRuntime.ACTIVITY && SettingsRuntime.isBookShieldQuickAddEnabled(it) },
             longPress = { activity, view, node ->
                 val book = FlutterBookDetailRuntime.current(activity)
-                if (book != null && !node.image && node.label.trim().isNotEmpty() &&
-                    (node.label.trim() == book.title || node.label.trim() == book.author)) {
+                val trimmedLabel = node.label.trim()
+                val title = book?.title?.trim().orEmpty()
+                val author = book?.author?.trim().orEmpty()
+                val labelLines = trimmedLabel.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+                // Author row in Flutter detail carries a trailing chevron icon, so Flutter marks it as image=true.
+                val matched = book != null && trimmedLabel.isNotEmpty() && labelLines.size <= 2 && (
+                    (title.isNotEmpty() && (trimmedLabel == title || title in labelLines)) ||
+                        (author.isNotEmpty() && (trimmedLabel == author || author in labelLines))
+                    )
+                if (matched) {
                     {
                         BookShieldQuickAddDialog.show(activity, BookInfo(
                             id = book.id, title = book.title, author = book.author,

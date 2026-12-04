@@ -105,9 +105,10 @@ internal object FlutterBookDetailImages {
         nodes: List<FlutterSemanticsSupport.Node>,
         title: String,
     ): FlutterSemanticsSupport.Node? {
-        if (title.isBlank() || FlutterBookDetailRuntime.coverPreviewClose(view, nodes) != null) return null
+        val normalizedTitle = title.trim()
+        if (normalizedTitle.isBlank() || FlutterBookDetailRuntime.coverPreviewClose(view, nodes) != null) return null
         val headings = nodes.filter { node -> node.bounds.centerY() in 0..view.height / 2 &&
-            node.label.lineSequence().any { it.trim() == title } }
+            node.label.lineSequence().any { it.trim() == normalizedTitle } }
         if (headings.isEmpty()) return null
         // Main cover is the unique portrait image to the left of this book's title.
         // A collapsed toolbar can expose the same title, and one image can have multiple
@@ -131,7 +132,7 @@ internal object FlutterBookDetailImages {
         val candidates = mutableMapOf<Int, MutableSet<FlutterBookDetailRuntime.Role>>()
         nodes.forEach { node ->
             val lines = node.label.lineSequence().map(String::trim).toSet()
-            val matched = roles.filter { it.name.isNotBlank() && it.name in lines }
+            val matched = roles.filter { it.name.trim().let { name -> name.isNotBlank() && name in lines } }
             if (matched.isEmpty()) return@forEach
             candidates.getOrPut(node.id) { mutableSetOf() }.addAll(matched)
             // The nearest tap target joins the separate name and avatar semantics children.

@@ -41,10 +41,9 @@ object BookDetailFreeCopyFeature : InstallableFeature {
             enabled = { it.javaClass.name == FlutterBookDetailRuntime.ACTIVITY && SettingsRuntime.isBookDetailIntroFreeCopyEnabled(it) },
             longPress = { activity, view, node ->
                 val description = FlutterBookDetailRuntime.current(activity)?.description.orEmpty()
-                val text = node.label.trim()
-                if (description.isNotBlank() && (node.identifier == INTRO_VIEW_ID ||
-                        text.length >= 20 && description.startsWith(text.take(40)))) {
-                    { FreeCopyDialog.show(view, description, DIALOG_TITLE); Unit }
+                if (description.isNotBlank() && (node.identifier == INTRO_VIEW_ID || matchesBookIntro(node.label, description))) {
+                    val cleaned = description.replace("\r\n", "\n").replace('\r', '\n').trim()
+                    ({ FreeCopyDialog.show(view, cleaned, DIALOG_TITLE); Unit })
                 } else null
             },
         )
@@ -124,6 +123,26 @@ object BookDetailFreeCopyFeature : InstallableFeature {
             current = (current as? ContextWrapper)?.baseContext
         }
         return false
+    }
+
+    private fun matchesBookIntro(nodeLabel: String, description: String): Boolean {
+        val normDesc = normalizeIntroText(description)
+        val normLabel = normalizeIntroText(nodeLabel)
+        if (normDesc.isEmpty() || normLabel.isEmpty()) return false
+        if (normLabel == normDesc) return true
+        val cleanedLabel = normLabel.trimEnd('.', '…', '·')
+        if (cleanedLabel.length < 8) return false
+        val probeLen = minOf(cleanedLabel.length, normDesc.length, 40)
+        if (probeLen < 16 && cleanedLabel.length < normDesc.length) return false
+        return normDesc.startsWith(cleanedLabel.take(probeLen))
+    }
+
+    private fun normalizeIntroText(raw: String): String = buildString(raw.length) {
+        for (ch in raw) {
+            if (!ch.isWhitespace() && ch != '\u3000' && ch != '\u00A0' && ch != '\u200B') {
+                append(ch)
+            }
+        }
     }
 
     private fun View.resourceEntryName(): String? {

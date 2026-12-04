@@ -92,15 +92,14 @@ object FreeCopyFeature : InstallableFeature {
 
     private fun attachCopyTargets(holder: Any?, messageTextClass: Class<*>) {
         if (holder == null) return
+        val allTextViews = ArrayList<TextView>(2)
         var current: Class<*>? = holder.javaClass
         while (current != null && current != Any::class.java) {
             FeatureHooks.allDeclaredFields(current).forEach { field ->
                 if (!messageTextClass.isAssignableFrom(field.type)) return@forEach
                 runCatching {
                     val textView = FeatureHooks.read(field, holder) as? TextView ?: return@runCatching
-                    if (!textView.text.isNullOrBlank()) {
-                        registerMenuCopyTarget(textView)
-                    }
+                    allTextViews += textView
                 }.onFailure { throwable ->
                     FeatureHooks.w(
                         "Free copy field access failed: ${current.name}#${field.name}, " +
@@ -110,26 +109,86 @@ object FreeCopyFeature : InstallableFeature {
             }
             current = current.superclass
         }
+        val itemView = FeatureHooks.findFieldOrNull(holder.javaClass, "itemView")
+            ?.let { field -> runCatching { FeatureHooks.read(field, holder) as? View }.getOrNull() }
+        val activeTextViews = allTextViews.filter { !it.text.isNullOrBlank() }
+        allTextViews.forEach { tv ->
+            if (tv.text.isNullOrBlank()) unregisterCopyTarget(tv)
+        }
+        if (activeTextViews.isEmpty()) {
+            itemView?.let(::unregisterCopyTarget)
+            return
+        }
+        activeTextViews.forEach { textView ->
+            registerMenuCopyTarget(triggerView = textView, textView = textView, enableLongClick = true)
+            // Expand trigger area to host's long-clickable comment container (and direct text container
+            // when single-body) so short comments like "爪" can be long-pressed anywhere on the row.
+            var parent: View? = textView.parent as? View
+            var depth = 0
+            var boundAncestor = false
+            while (parent != null && depth < 6) {
+                if (isListContainer(parent)) break
+                val exclusive = activeTextViews.all { other -> other === textView || !isDescendantOf(other, parent) }
+                if (!exclusive) break
+                if (parent.isLongClickable) {
+                    registerMenuCopyTarget(triggerView = parent, textView = textView, enableLongClick = false)
+                    boundAncestor = true
+                }
+                if (parent === itemView) break
+                parent = parent.parent as? View
+                depth += 1
+            }
+            if (!boundAncestor && activeTextViews.size == 1) {
+                val directParent = (textView.parent as? View)?.takeUnless(::isListContainer)
+                if (directParent != null) {
+                    registerMenuCopyTarget(triggerView = directParent, textView = textView, enableLongClick = true)
+                }
+            }
+        }
     }
 
-    private fun registerMenuCopyTarget(textView: TextView) {
-        synchronized(menuCopyTargets) { menuCopyTargets.remove(textView) }?.close()
+    private fun isListContainer(view: View): Boolean {
+        if (view is android.widget.AbsListView) return true
+        var clazz: Class<*>? = view.javaClass
+        while (clazz != null && clazz != Any::class.java) {
+            if (clazz.name == "androidx.recyclerview.widget.RecyclerView") return true
+            clazz = clazz.superclass
+        }
+        return false
+    }
+
+    private fun isDescendantOf(child: View, ancestor: View): Boolean {
+        var current: View? = child.parent as? View
+        while (current != null) {
+            if (current === ancestor) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    private fun unregisterCopyTarget(view: View) {
+        synchronized(menuCopyTargets) { menuCopyTargets.remove(view) }?.close()
+    }
+
+    private fun registerMenuCopyTarget(triggerView: View, textView: TextView, enableLongClick: Boolean) {
+        unregisterCopyTarget(triggerView)
+        val textViewRef = java.lang.ref.WeakReference(textView)
         val result = ViewLongPressCallbacks.register(
-            textView,
-            LongPressRegistration(OwnerId("reader-free-copy"), "comment", priority = 50),
+            triggerView,
+            LongPressRegistration(OwnerId("reader-free-copy"), "comment", priority = 50, enableLongClick = enableLongClick),
         ) { target, proceed ->
-            val view = target as TextView
+            val source = textViewRef.get() ?: return@register LongPressResult.Pass
             if (!SettingsRuntime.isFreeCopyEnabled(HostSessionStore.contextOrNull())) {
-                synchronized(menuCopyTargets) { menuCopyTargets.remove(view) }?.close()
+                (target as? View)?.let(::unregisterCopyTarget)
                 return@register LongPressResult.Pass
             }
-            val content = view.text?.takeIf { it.isNotBlank() } ?: return@register LongPressResult.Pass
+            val content = source.text?.takeIf { it.isNotBlank() } ?: return@register LongPressResult.Pass
             if (!SettingsRuntime.isFreeCopyMenuButtonMode(HostSessionStore.contextOrNull())) {
-                FreeCopyDialog.show(view, content)
+                FreeCopyDialog.show(source, content)
                 return@register LongPressResult.Return(true)
             }
             val previous = activeMenuContent.get()
-            activeMenuContent.set(MenuContent(view, android.text.SpannedString(content)))
+            activeMenuContent.set(MenuContent(source, android.text.SpannedString(content)))
             val originalResult = try {
                 proceed()
             } finally {
@@ -138,7 +197,7 @@ object FreeCopyFeature : InstallableFeature {
             LongPressResult.Return(originalResult)
         }
         if (result is LongPressRegistrationResult.Registered) {
-            menuCopyTargets[textView] = result.registration
+            menuCopyTargets[triggerView] = result.registration
         }
     }
 

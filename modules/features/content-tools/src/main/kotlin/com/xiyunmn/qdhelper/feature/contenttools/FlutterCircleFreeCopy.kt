@@ -28,7 +28,6 @@ internal object FlutterCircleFreeCopy {
     )
     private data class Content(val styled: CharSequence, val labels: Set<String>)
     private val contents = linkedMapOf<String, Content>()
-    private val whitespace = Regex("\\s+")
     private val inlineEmoji = Regex("\\[fn=(\\d+)\\]")
     private var installed = false
     private var reportedData = false
@@ -146,21 +145,59 @@ internal object FlutterCircleFreeCopy {
         val text = normalize(label)
         if (text.isEmpty()) return null
         // Cards merge author, body and timestamp into separate lines of one semantics node.
-        val lines = label.lineSequence().map(::normalize).filter(String::isNotEmpty).toSet() + text
+        val rawLines = label.lineSequence().map(::normalize).filter(String::isNotEmpty).toList()
+        val lines = rawLines.toSet() + text
         return synchronized(contents) {
-            val matches = contents.values.mapNotNull { content ->
+            // 1. Exact normalized match against whole label or any individual line (highest precision).
+            val exactMatches = contents.values.mapNotNull { content ->
                 val length = content.labels.filter { it in lines }.maxOfOrNull(String::length) ?: return@mapNotNull null
                 content to length
             }
-            // Prefer the complete body over a shared short title; tied different bodies remain ambiguous.
-            val longest = matches.maxOfOrNull { it.second } ?: return@synchronized null
-            matches.filter { it.second == longest }.map { it.first.styled }.distinctBy { it.toString() }.singleOrNull()
+            pickUniqueLongest(exactMatches)?.let { return@synchronized it }
+
+            // 2. Fallback for collapsed cards (trailing ellipsis) or merged cards where badges stick to body text.
+            val cleanedPrefixes = (rawLines + text)
+                .map { it.trimEnd('.', '…', '·') }
+                .filter { it.length >= 14 }
+                .distinct()
+            val fuzzyMatches = contents.values.mapNotNull { content ->
+                var best = 0
+                for (candidate in content.labels) {
+                    if (candidate.length >= 12 && text.contains(candidate) && candidate.length > best) {
+                        best = candidate.length
+                    }
+                    for (prefix in cleanedPrefixes) {
+                        val probeLen = minOf(prefix.length, candidate.length, 48)
+                        if (probeLen >= 14 && candidate.startsWith(prefix.take(probeLen)) && probeLen > best) {
+                            best = probeLen
+                        }
+                    }
+                }
+                if (best > 0) content to best else null
+            }
+            pickUniqueLongest(fuzzyMatches)
         }
     }
 
-    // Inline emoji are image spans with no spoken label; retain their codes in copied content.
-    private fun normalize(text: String): String = text.replace(inlineEmoji) { match ->
-        if (match.groupValues[1].toIntOrNull() in 1..64) "" else match.value
+    private fun pickUniqueLongest(matches: List<Pair<Content, Int>>): CharSequence? {
+        val longest = matches.maxOfOrNull { it.second } ?: return null
+        return matches.filter { it.second == longest }
+            .map { it.first.styled }
+            .distinctBy { it.toString() }
+            .singleOrNull()
     }
-        .replace("\uFFFC", "").replace(whitespace, "").trim()
+
+    // Inline emoji are image spans with no spoken label; retain their codes in copied content.
+    private fun normalize(text: String): String {
+        val withoutEmoji = text.replace(inlineEmoji) { match ->
+            if (match.groupValues[1].toIntOrNull() in 1..64) "" else match.value
+        }
+        return buildString(withoutEmoji.length) {
+            for (ch in withoutEmoji) {
+                if (!ch.isWhitespace() && ch != '\uFFFC' && ch != '\u3000' && ch != '\u00A0' && ch != '\u200B') {
+                    append(ch)
+                }
+            }
+        }
+    }
 }
