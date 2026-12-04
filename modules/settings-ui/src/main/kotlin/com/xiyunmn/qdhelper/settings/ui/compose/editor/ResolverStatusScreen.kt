@@ -494,14 +494,8 @@ internal fun ResolverStatusScreen(
                                                 )
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                 ) {
-                                                    Text(
-                                                        if (!rule.resolved) "未命中" else "${rule.count} 匹配",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = if (rule.resolved) infoColor else warningColor,
-                                                    )
                                                     if (rule.multiple) {
                                                         Surface(
                                                             shape = RoundedCornerShape(5.dp),
@@ -516,6 +510,12 @@ internal fun ResolverStatusScreen(
                                                             )
                                                         }
                                                     }
+                                                    Text(
+                                                        if (!rule.resolved) "未命中" else "${rule.count} 匹配",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (rule.resolved) infoColor else warningColor,
+                                                    )
                                                 }
                                             }
                                             if (rule.purpose.isNotBlank()) {

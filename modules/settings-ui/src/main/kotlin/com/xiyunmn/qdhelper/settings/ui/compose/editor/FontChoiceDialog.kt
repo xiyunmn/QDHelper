@@ -25,6 +25,7 @@ import com.xiyunmn.qdhelper.settings.api.SettingsRow
 import com.xiyunmn.qdhelper.settings.ui.compose.component.SemanticTone
 import com.xiyunmn.qdhelper.settings.ui.compose.component.semanticColor
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
 import com.xiyunmn.qdhelper.shared.compose.ModuleDialogCard
 import com.xiyunmn.qdhelper.shared.compose.ModuleFloatingDialog
 import kotlinx.coroutines.CancellationException
@@ -66,6 +67,7 @@ internal fun FontChoiceDialog(row: SettingsRow.DynamicChoice, fonts: SettingsFon
     ModuleFloatingDialog(onDismissRequest = onDismiss) {
         BoxWithConstraints(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
             val colors = MaterialTheme.colorScheme
+            val night = LocalModuleNightMode.current
             ModuleDialogCard(Modifier.heightIn(max = minOf(maxHeight * .82f, 640.dp))) {
                 Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -113,9 +115,17 @@ internal fun FontChoiceDialog(row: SettingsRow.DynamicChoice, fonts: SettingsFon
                             color = colors.onSurfaceVariant.copy(alpha = .72f))
                         preview?.message?.let { Text(it, fontSize = 11.sp, lineHeight = 15.sp, color = colors.onSurfaceVariant) }
                     }
-                    FilledTonalButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary.copy(alpha = .10f), contentColor = colors.primary),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { Text("完成") }
+                    FilledTonalButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(.8.dp, colors.primary.copy(alpha = if (night) .40f else .34f)),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.primary.copy(alpha = if (night) .18f else .10f),
+                            contentColor = colors.primary,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) { Text("完成", fontWeight = FontWeight.Medium) }
                 }
             }
         }

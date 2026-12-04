@@ -3,12 +3,9 @@ package com.xiyunmn.qdhelper.settings.ui.compose.host
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -21,6 +18,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.xiyunmn.qdhelper.config.ConfigRuntime
 import com.xiyunmn.qdhelper.config.SettingIds
 import com.xiyunmn.qdhelper.settings.ui.compose.component.ConsoleActionButton
+import com.xiyunmn.qdhelper.settings.ui.compose.component.ConsoleButtonStyle
 import com.xiyunmn.qdhelper.settings.ui.compose.component.SemanticTone
 import com.xiyunmn.qdhelper.settings.ui.compose.component.semanticColor
 import com.xiyunmn.qdhelper.shared.compose.ModuleDialogCard
@@ -36,7 +34,6 @@ internal fun PublicDisclaimerDialog(onExit: () -> Unit, onAccepted: () -> Unit) 
         BoxWithConstraints(Modifier.padding(8.dp)) {
             val view = LocalView.current
             val lifecycle = LocalLifecycleOwner.current.lifecycle
-            val colors = MaterialTheme.colorScheme
             LaunchedEffect(view, lifecycle) {
                 val timer = DisclaimerReadTimer()
                 while (remaining > 0) {
@@ -67,12 +64,12 @@ internal fun PublicDisclaimerDialog(onExit: () -> Unit, onAccepted: () -> Unit) 
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(
+                        ConsoleActionButton(
+                            label = "退出设置",
                             onClick = onExit,
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant),
-                        ) { Text("退出设置") }
+                            modifier = Modifier.weight(1f),
+                            style = ConsoleButtonStyle.Neutral,
+                        )
                         ConsoleActionButton(
                             label = if (remaining > 0) "请阅读 ${remaining}s" else "我已阅读并知悉",
                             onClick = {

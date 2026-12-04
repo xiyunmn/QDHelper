@@ -1,5 +1,6 @@
 package com.xiyunmn.qdhelper.feature.contenttools.media
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
 import com.xiyunmn.qdhelper.shared.compose.ModuleComposeTheme
 import com.xiyunmn.qdhelper.shared.compose.ModuleDialogCard
 import com.xiyunmn.qdhelper.shared.compose.ModuleSemanticTone
@@ -21,6 +23,7 @@ import com.xiyunmn.qdhelper.shared.compose.moduleSemanticColor
 internal fun MediaExportContent(session: MediaExportSession) {
     ModuleComposeTheme(activity = session.activity, isVisible = { session.active }) {
         val colors = MaterialTheme.colorScheme
+        val night = LocalModuleNightMode.current
         val errorColor = moduleSemanticColor(ModuleSemanticTone.Error)
         val infoColor = moduleSemanticColor(ModuleSemanticTone.Info)
         BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
@@ -93,13 +96,16 @@ internal fun MediaExportContent(session: MediaExportSession) {
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        val exportEnabled = session.ready && !session.busy && !session.started
                         FilledTonalButton(
                             onClick = session::start,
                             modifier = Modifier.heightIn(min = 44.dp),
-                            enabled = session.ready && !session.busy && !session.started,
+                            enabled = exportEnabled,
                             shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(.8.dp, colors.primary.copy(alpha = if (night) .40f else .34f)).takeIf { exportEnabled },
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.primaryContainer, contentColor = colors.primary,
+                                containerColor = colors.primary.copy(alpha = if (night) .18f else .10f),
+                                contentColor = colors.primary,
                             ),
                         ) {
                             if (session.busy) {

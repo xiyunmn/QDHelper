@@ -6,6 +6,7 @@ import android.text.Spanned
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
 import com.xiyunmn.qdhelper.shared.compose.ModuleComposeTheme
 import com.xiyunmn.qdhelper.shared.compose.ModuleDialogCard
 
@@ -73,6 +75,7 @@ internal fun CopyDialogContent(
     val scroll = rememberScrollState()
     ModuleComposeTheme(activity = activity, isVisible = { active }) {
         val colors = MaterialTheme.colorScheme
+        val night = LocalModuleNightMode.current
         // Window constraints, rather than physical display size, also cover split-screen/rotation.
         BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
             ModuleDialogCard(
@@ -97,10 +100,18 @@ internal fun CopyDialogContent(
                 Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("长按选择文字", Modifier.weight(1f), fontSize = 12.sp, color = colors.onSurfaceVariant)
-                    FilledTonalButton(onClick = copyAll, modifier = Modifier.heightIn(min = 42.dp), shape = RoundedCornerShape(12.dp),
+                    FilledTonalButton(
+                        onClick = copyAll,
+                        modifier = Modifier.heightIn(min = 42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(.8.dp, colors.primary.copy(alpha = if (night) .40f else .34f)),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer, contentColor = colors.primary)) {
-                        Text("复制全文", fontSize = 13.sp)
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.primary.copy(alpha = if (night) .18f else .10f),
+                            contentColor = colors.primary,
+                        ),
+                    ) {
+                        Text("复制全文", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
