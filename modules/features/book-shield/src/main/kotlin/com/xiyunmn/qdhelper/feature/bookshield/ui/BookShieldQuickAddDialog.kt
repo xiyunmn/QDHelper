@@ -105,9 +105,8 @@ internal class QuickShieldSession(val activity: Activity, source: View, val rule
     internal val dialog = ModuleFloatingWindow(context, brightness, source)
     private var subscription: AutoCloseable? = null
     private var disposed = false
+    private var pendingWrites = 0
     var active by mutableStateOf(false)
-        private set
-    var busy by mutableStateOf(false)
         private set
     var membership by mutableStateOf(rules.map { it.present(activity.applicationContext) })
         private set
@@ -127,19 +126,27 @@ internal class QuickShieldSession(val activity: Activity, source: View, val rule
         resume()
     }
 
-    fun refresh() { if (!disposed) membership = rules.map { it.present(activity.applicationContext) } }
+    fun refresh() {
+        if (!disposed && pendingWrites == 0) {
+            membership = rules.map { it.present(activity.applicationContext) }
+        }
+    }
     private fun resume() { if (!disposed) { active = true; refresh(); owner.resume() } }
     private fun pause() { if (!disposed) { active = false; owner.pause() } }
     fun change(index: Int) {
-        if (disposed || busy) return
-        refresh()
-        busy = true
-        BookShieldQuickAddDialog.change(this, rules[index], membership[index])
+        if (disposed || index !in rules.indices) return
+        val currentlyPresent = membership[index]
+        // Update UI optimistically so toggling one item never flickers or jitters sibling buttons.
+        membership = membership.toMutableList().also { it[index] = !currentlyPresent }
+        pendingWrites += 1
+        BookShieldQuickAddDialog.change(this, rules[index], currentlyPresent)
     }
     fun completed(message: String) {
         if (disposed || activity.isDestroyed || activity.isFinishing) return
-        busy = false
-        refresh()
+        pendingWrites = (pendingWrites - 1).coerceAtLeast(0)
+        if (pendingWrites == 0) {
+            membership = rules.map { it.present(activity.applicationContext) }
+        }
         if (message.isNotBlank()) Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
     }
     fun copy(index: Int) {

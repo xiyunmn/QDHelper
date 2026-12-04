@@ -167,10 +167,10 @@ internal fun InlineToolSetting(row: SettingsRow.Action, controller: SettingsCont
         val tool = row.tool ?: return
         var state by remember(tool, controller.resetRevision.intValue) { mutableStateOf(tool.read(controller.appContext)) }
         val fields = remember(tool, controller.resetRevision.intValue) { mutableStateMapOf<String, String>().apply { state.fields.forEach { put(it.id, it.value) } } }
-        var busy by remember { mutableStateOf(false) }
+        var busy by remember(tool, controller.resetRevision.intValue) { mutableStateOf(false) }
         val sink = remember(tool, controller.resetRevision.intValue) { SettingsResultSink<SettingsToolResult>() }
-        var request by remember { mutableStateOf<AutoCloseable?>(null) }
-        var confirm by remember { mutableStateOf<SettingsToolCommand?>(null) }
+        var request by remember(tool, controller.resetRevision.intValue) { mutableStateOf<AutoCloseable?>(null) }
+        var confirm by remember(tool, controller.resetRevision.intValue) { mutableStateOf<SettingsToolCommand?>(null) }
         val focus = LocalFocusManager.current
         fun execute(command: String) {
             if (command == "clear-draft") { fields.keys.toList().forEach { fields[it] = "" }; return }
@@ -189,7 +189,7 @@ internal fun InlineToolSetting(row: SettingsRow.Action, controller: SettingsCont
                 if (result.message.isNotBlank()) controller.notify(result.message)
                 if (result.close) { entry.focusRow = null; entry.expanded[row.id] = false }
             }
-            onDispose { sink.close(); request?.close() }
+            onDispose { sink.close(); request?.close(); request = null }
         }
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.text.isNotBlank()) Text(state.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

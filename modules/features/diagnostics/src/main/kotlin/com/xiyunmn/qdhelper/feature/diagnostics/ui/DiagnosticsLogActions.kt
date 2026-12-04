@@ -9,7 +9,6 @@ import com.xiyunmn.qdhelper.foundation.identity.OwnerId
 import com.xiyunmn.qdhelper.hook.activity.ActivityResultRegistry
 import com.xiyunmn.qdhelper.hook.concurrency.ManagedExecutor
 import com.xiyunmn.qdhelper.shared.io.OemFilePickerLauncher
-import com.xiyunmn.qdhelper.shared.ui.showModuleConfirmDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -54,15 +53,13 @@ internal object DiagnosticsLogActions {
     }
 
     fun clear(activity: Activity) {
-        showModuleConfirmDialog(activity, "清理日志", "删除本机现有模块日志。详细日志开启时仍会继续记录新日志。", "清理") {
-            val context = activity.applicationContext
-            if (!worker.execute {
-                val message = runCatching {
-                    if (FileLogSink.clearLogs(context) == 0) "暂无日志可清理" else "日志已清理"
-                }.getOrElse { "清理失败：${it.message ?: it.javaClass.simpleName}" }
-                notify(activity, message)
-            }) notify(activity, "清理未启动，请重试")
-        }
+        val context = activity.applicationContext
+        if (!worker.execute {
+            val message = runCatching {
+                if (FileLogSink.clearLogs(context) == 0) "暂无日志可清理" else "日志已清理"
+            }.getOrElse { "清理失败：${it.message ?: it.javaClass.simpleName}" }
+            notify(activity, message)
+        }) notify(activity, "清理未启动，请重试")
     }
 
     private fun notify(activity: Activity, message: String) {

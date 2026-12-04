@@ -27,6 +27,9 @@ import com.xiyunmn.qdhelper.settings.ui.compose.component.*
 import com.xiyunmn.qdhelper.settings.ui.compose.navigation.LocalSettingsEntry
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsController
 import com.xiyunmn.qdhelper.settings.ui.compose.state.SettingsResultSink
+import com.xiyunmn.qdhelper.shared.compose.LocalModuleNightMode
+import com.xiyunmn.qdhelper.shared.compose.ModuleDialogCard
+import com.xiyunmn.qdhelper.shared.compose.ModuleFloatingDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -494,36 +497,60 @@ internal fun BookShieldStatsScreen(
     }
 
     if (showExportDialog) {
-        AlertDialog(
-            onDismissRequest = { showExportDialog = false },
-            title = { Text("导出屏蔽统计", style = MaterialTheme.typography.titleMedium) },
-            text = {
-                Text(
-                    "可将本次运行屏蔽统计保存为 .txt 文件，或直接复制到剪贴板。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showExportDialog = false
-                    tool.exportReport(controller.activity, state.exportText)
-                }) {
-                    Text("保存为 .txt", color = infoColor)
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { showExportDialog = false }) { Text("取消") }
-                    TextButton(onClick = {
-                        showExportDialog = false
-                        copyText("QDHelper 屏蔽统计", state.exportText, "已复制屏蔽统计")
-                    }) {
-                        Text("复制文本")
+        val night = LocalModuleNightMode.current
+        val neutralBg = if (night) Color(0xFF2A2E38) else Color(0xFFEBF0F6)
+        val neutralFg = if (night) Color(0xFFE2E8F0) else Color(0xFF334155)
+        val neutralBorder = BorderStroke(
+            .8.dp,
+            if (night) Color(0xFF94A3B8).copy(alpha = .36f) else Color(0xFF475569).copy(alpha = .25f),
+        )
+        ModuleFloatingDialog(onDismissRequest = { showExportDialog = false }) {
+            Box(Modifier.padding(8.dp)) {
+                ModuleDialogCard {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("导出屏蔽统计", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(
+                            "可将本次运行屏蔽统计保存为 .txt 文件，或直接复制到剪贴板。",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ConsoleActionButton(
+                                label = "导出为文本文件 (.txt)",
+                                onClick = {
+                                    showExportDialog = false
+                                    tool.exportReport(controller.activity, state.exportText)
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                                style = ConsoleButtonStyle.Tool,
+                            )
+                            ConsoleActionButton(
+                                label = "复制到剪贴板",
+                                onClick = {
+                                    showExportDialog = false
+                                    copyText("QDHelper 屏蔽统计", state.exportText, "已复制屏蔽统计")
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                                style = ConsoleButtonStyle.Secondary,
+                            )
+                            FilledTonalButton(
+                                onClick = { showExportDialog = false },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = neutralBorder,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = neutralBg,
+                                    contentColor = neutralFg,
+                                ),
+                            ) {
+                                Text("取消", fontWeight = FontWeight.Medium)
+                            }
+                        }
                     }
                 }
-            },
-        )
+            }
+        }
     }
 }
 

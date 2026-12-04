@@ -159,7 +159,7 @@ internal fun SettingsApp(controller: SettingsController, installBack: ((() -> Un
     } }
     fun edit(row: SettingsRow) {
         focusManager.clearFocus()
-        if (row is SettingsRow.Action && row.id in setOf("reader-font.manager-clear", "startup.local-clear")) actionConfirmation = row
+        if (row is SettingsRow.Action && row.id in setOf("reader-font.manager-clear", "startup.local-clear", "diagnostics.clear-logs")) actionConfirmation = row
         else if (row is SettingsRow.SingleChoice || row is SettingsRow.MultiChoice || row is SettingsRow.DynamicChoice) choiceDialog = row
         else controller.openRow(row)
     }

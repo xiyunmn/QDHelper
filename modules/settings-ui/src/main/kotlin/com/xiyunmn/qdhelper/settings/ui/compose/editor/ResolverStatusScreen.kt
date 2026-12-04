@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -586,15 +587,51 @@ internal fun ResolverStatusScreen(
                                                                 fontSize = 11.sp,
                                                                 color = warningColor,
                                                             )
-                                                        } else {
+                                                        } else if (rule.matchedNames.size == 1) {
                                                             SettingsSelectionContainer {
                                                                 Text(
-                                                                    rule.matchedNames.joinToString("\n"),
+                                                                    rule.matchedNames.first(),
                                                                     fontSize = 11.sp,
                                                                     lineHeight = 16.sp,
                                                                     fontFamily = FontFamily.Monospace,
                                                                     color = colors.onSurface,
                                                                 )
+                                                            }
+                                                        } else {
+                                                            SettingsSelectionContainer {
+                                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                                    rule.matchedNames.forEachIndexed { idx, signature ->
+                                                                        if (idx > 0) {
+                                                                            HorizontalDivider(
+                                                                                thickness = .5.dp,
+                                                                                color = colors.outlineVariant.copy(alpha = .42f),
+                                                                            )
+                                                                        }
+                                                                        Row(
+                                                                            Modifier.fillMaxWidth(),
+                                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                            verticalAlignment = Alignment.Top,
+                                                                        ) {
+                                                                            DisableSelection {
+                                                                                Text(
+                                                                                    "${idx + 1}.",
+                                                                                    fontSize = 10.5.sp,
+                                                                                    lineHeight = 16.sp,
+                                                                                    fontFamily = FontFamily.Monospace,
+                                                                                    color = colors.onSurfaceVariant,
+                                                                                )
+                                                                            }
+                                                                            Text(
+                                                                                signature,
+                                                                                Modifier.weight(1f),
+                                                                                fontSize = 11.sp,
+                                                                                lineHeight = 16.sp,
+                                                                                fontFamily = FontFamily.Monospace,
+                                                                                color = colors.onSurface,
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
