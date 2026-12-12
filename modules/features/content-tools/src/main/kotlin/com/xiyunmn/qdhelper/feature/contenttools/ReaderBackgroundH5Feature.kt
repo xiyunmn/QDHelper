@@ -3,6 +3,7 @@ package com.xiyunmn.qdhelper.feature.contenttools
 import android.view.View
 import com.xiyunmn.qdhelper.config.SettingsRuntime
 import com.xiyunmn.qdhelper.feature.api.runtime.ActivityLifecycleCallbacks
+import com.xiyunmn.qdhelper.feature.api.runtime.BrowserPages
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureHooks
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureResources
 import com.xiyunmn.qdhelper.feature.api.runtime.HookModule
@@ -38,17 +39,9 @@ object ReaderBackgroundH5Feature : InstallableFeature {
 
     override fun install(module: HookModule, classLoader: ClassLoader, processName: String, phase: String) {
         if (!HostSymbols.isMainProcess(processName)) return
-        val fragment = FeatureHooks.findClassOrNull(HostSymbols.Classes.QD_BROWSER_FRAGMENT, classLoader)
-        val finished = fragment?.let { type ->
-            FeatureHooks.allDeclaredMethods(type).singleOrNull {
-                it.name == "onPageFinished" && it.returnType == Void.TYPE &&
-                    it.parameterTypes.contentEquals(arrayOf(String::class.java))
-            }
-        }?.let { method ->
-            FeatureHooks.hookAfter(module, method, "reader.background.h5:page finished", "qdhelper.reader.background.h5.finished") { chain, _ ->
-                apply(chain.thisObject)
-            }
-        } ?: false
+        val finished = BrowserPages.hookFinished(
+            module, classLoader, "reader.background.h5:page finished", "qdhelper.reader.background.h5.finished",
+        ) { owner, _ -> apply(owner) }
         synchronized(this) {
             if (subscription == null) {
                 subscription = ActivityLifecycleCallbacks.subscribe(

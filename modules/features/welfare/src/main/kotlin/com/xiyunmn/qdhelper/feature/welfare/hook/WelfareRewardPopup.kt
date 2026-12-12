@@ -9,6 +9,7 @@ import com.xiyunmn.qdhelper.config.ConfigRuntime
 import com.xiyunmn.qdhelper.config.SettingIds
 import com.xiyunmn.qdhelper.config.SettingsRuntime
 import com.xiyunmn.qdhelper.feature.api.runtime.ActivityLifecycleCallbacks
+import com.xiyunmn.qdhelper.feature.api.runtime.BrowserPages
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureHooks
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureResources
 import com.xiyunmn.qdhelper.feature.api.runtime.HookModule
@@ -39,10 +40,12 @@ internal object WelfareRewardPopup {
         val finished = HostTargetResolver.resolveMethod(context, classLoader, HostSessionStore.processName,
             WelfareTargetKeys.browserPageFinished) ?: return 0
         val candidate = PopupRuntime(host)
-        val installed = FeatureHooks.hookAfter(module, finished, "welfare.reward-popup", "welfare.popup.page-finished") { chain, _ ->
-            host.webView(chain.thisObject)?.let { candidate.update(it, "page-finished") }
+        val installed = BrowserPages.callbacks(finished).count { method ->
+            FeatureHooks.hookAfter(module, method, "welfare.reward-popup", "welfare.popup.page-finished.${method.declaringClass.name}") { chain, _ ->
+                host.webView(chain.thisObject)?.let { candidate.update(it, "page-finished") }
+            }
         }
-        if (!installed) { candidate.close(); return 0 }
+        if (installed == 0) { candidate.close(); return 0 }
         candidate.lifecycle = ActivityLifecycleCallbacks.subscribe(
             OwnerId("welfare"), "welfare.popup.lifecycle",
             resumed = { candidate.resume(it) }, destroyed = { candidate.destroy(it) },

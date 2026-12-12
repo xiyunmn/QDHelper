@@ -243,6 +243,7 @@ object HostTargetCatalog {
     private val REVISION_4_TARGET_IDS = emptySet<String>()
 
     private val REVISION_2_TARGET_IDS = setOf(
+        "welfare.recovery.browser_webview",
         "content_tools.media_export.voice_list_bind",
         "content_tools.media_export.voice_detail_bind",
         "dialog.notification.request",

@@ -9,6 +9,7 @@ import com.xiyunmn.qdhelper.capability.originalimage.OriginalImageDialog
 import com.xiyunmn.qdhelper.capability.originalimage.OriginalImageLongPressBinder
 import com.xiyunmn.qdhelper.config.SettingsRuntime
 import com.xiyunmn.qdhelper.feature.api.runtime.ActivityLifecycleCallbacks
+import com.xiyunmn.qdhelper.feature.api.runtime.BrowserPages
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureHooks
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureResources
 import com.xiyunmn.qdhelper.feature.api.runtime.HookModule
@@ -60,20 +61,12 @@ object ProfileH5Feature : InstallableFeature {
     }
 
     private fun installPageFinishedHook(module: HookModule, classLoader: ClassLoader): Boolean {
-        val fragmentClass = FeatureHooks.findClassOrNull(HostSymbols.Classes.QD_BROWSER_FRAGMENT, classLoader)
-            ?: return false
-        val callback = FeatureHooks.allDeclaredMethods(fragmentClass).singleOrNull { method ->
-            method.name == "onPageFinished" &&
-                method.returnType == Void.TYPE &&
-                method.parameterTypes.contentEquals(arrayOf(String::class.java))
-        } ?: return false
-        return FeatureHooks.hookAfter(
-            module = module,
-            executable = callback,
+        return BrowserPages.hookFinished(
+            module, classLoader,
             feature = "profile.h5:page finished",
             id = "qdhelper.profile.h5.page_finished",
-        ) { chain, _ ->
-            applyToOwner(chain.thisObject, chain.getArg(0) as? String, "page-finished")
+        ) { owner, url ->
+            applyToOwner(owner, url, "page-finished")
         }
     }
 
@@ -342,6 +335,7 @@ private const val PROFILE_H5_SCRIPT_TEMPLATE = """
         var path = String(window.location.pathname || '').replace(/\/+$/, '');
         var allowedHost = /^(h5|brave|jtest)\.if\.qidian\.com$/i.test(window.location.hostname);
         if (window.location.protocol !== 'https:' || !allowedHost || path !== '/new/user-center/home') return 'ignored';
+        if (!document.documentElement) return 'waiting-dom';
         var options = {avatarOriginal: __QDHELPER_AVATAR_ENABLED__, userId: __QDHELPER_USER_ID_ENABLED__, privacyRestore: __QDHELPER_PRIVACY_ENABLED__};
         var stateKey = '__qdhProfileH5V3';
         var existing = window[stateKey];

@@ -135,8 +135,9 @@ internal object WelfareRecoveryQueries {
     )
     val browserWebView = namedMethod(
         WelfareTargetKeys.browserWebView.id.value, "browser fragment WebView accessor",
-        "com.qidian.QDReader.ui.fragment", "getWebView", paramCount = 0,
-        returnTypeName = Classes.TENCENT_WEBVIEW, ownerName = Classes.QD_BROWSER_FRAGMENT,
+        "com.qidian.QDReader.ui.fragment", "getWebViewInstance", paramCount = 0,
+        ownerName = Classes.QD_BROWSER_FRAGMENT,
+        verifyExtra = { it.returnType.hasSuperclass(Classes.TENCENT_WEBVIEW) },
     )
     val pageStarted = namedMethod(
         WelfareTargetKeys.browserPageStarted.id.value, "browser document generation start",

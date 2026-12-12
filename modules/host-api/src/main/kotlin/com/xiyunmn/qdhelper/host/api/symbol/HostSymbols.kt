@@ -87,6 +87,8 @@ object HostSymbols {
         const val QD_BROWSER_ACTIVITY = "com.qidian.QDReader.ui.activity.QDBrowserActivity"
         const val TAB_BROWSER_ACTIVITY = "com.qidian.QDReader.ui.activity.TabBrowserActivity"
         const val QD_BROWSER_FRAGMENT = "com.qidian.QDReader.ui.fragment.QDBrowserFragment"
+        const val QD_BROWSER_PROXY_FRAGMENT = "com.qidian.QDReader.ui.fragment.QDBrowserProxyFragment"
+        const val QD_SYSTEM_WEBVIEW = "com.qidian.QDReader.framework.webview.proxy.SystemWebView"
         const val QD_UI_COMMON_TIP_DIALOG = "com.qd.ui.component.widget.dialog.QDUICommonTipDialog"
         const val NOTIFICATION_PERMISSION_UTIL = "com.qidian.QDReader.util.NotificationPermissionUtil"
         const val QD_DIALOG_MANAGER = "com.qidian.QDReader.ui.activity.QDDialogManager"

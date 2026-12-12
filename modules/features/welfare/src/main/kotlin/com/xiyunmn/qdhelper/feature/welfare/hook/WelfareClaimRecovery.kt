@@ -2,6 +2,7 @@ package com.xiyunmn.qdhelper.feature.welfare.hook
 
 import android.app.Activity
 import android.util.Pair
+import com.xiyunmn.qdhelper.feature.api.runtime.BrowserPages
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureHooks
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureResources
 import com.xiyunmn.qdhelper.feature.api.runtime.HookChain
@@ -92,12 +93,16 @@ private class WelfareClaimRuntime(private val host: WelfareRecoveryHost) : AutoC
             pages.trace(request, "callback_attempt")
             chain.proceed()
         }
-        around(WelfareTargetKeys.browserPageStarted) { chain ->
-            observe(null, "page_started") { pages.pageStarted(chain.thisObject) }
-            chain.proceed()
+        val starts = BrowserPages.callbacks(host[WelfareTargetKeys.browserPageStarted])
+        installed += starts.count { method ->
+            FeatureHooks.hookAround(module, method, "welfare.claimRecovery.page_started", "qdhelper.welfare.recovery.page_started.${method.declaringClass.name}") { chain ->
+                if (ready) observe(null, "page_started") { pages.pageStarted(chain.thisObject) }
+                chain.proceed()
+            }
         }
-        ready = installed == 9
-        FeatureHooks.i("Welfare claim recovery installed=$installed/9 ready=$ready")
+        val required = 8 + starts.size
+        ready = installed == required
+        FeatureHooks.i("Welfare claim recovery installed=$installed/$required ready=$ready")
         return installed
     }
 

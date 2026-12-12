@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import com.xiyunmn.qdhelper.config.SettingsRuntime
 import com.xiyunmn.qdhelper.feature.api.runtime.ActivityLifecycleCallbacks
+import com.xiyunmn.qdhelper.feature.api.runtime.BrowserPages
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureHooks
 import com.xiyunmn.qdhelper.feature.api.runtime.FeatureResources
 import com.xiyunmn.qdhelper.feature.api.runtime.HookModule
@@ -50,22 +51,13 @@ object CardPlazaUnlockFeature : InstallableFeature {
     }
 
     private fun installPageFinishedHook(module: HookModule, classLoader: ClassLoader): Boolean {
-        val fragmentClass = FeatureHooks.findClassOrNull(HostSymbols.Classes.QD_BROWSER_FRAGMENT, classLoader)
-            ?: return false
-        val callback = FeatureHooks.allDeclaredMethods(fragmentClass).singleOrNull { method ->
-            method.name == "onPageFinished" &&
-                method.returnType == Void.TYPE &&
-                method.parameterTypes.contentEquals(arrayOf(String::class.java))
-        } ?: return false
-        return FeatureHooks.hookAfter(
-            module = module,
-            executable = callback,
+        return BrowserPages.hookFinished(
+            module, classLoader,
             feature = "contentTools.cardPlazaUnlock:page finished",
             id = "qdhelper.card_plaza.local_unlock.page_finished",
-        ) { chain, _ ->
-            val url = chain.getArg(0) as? String
+        ) { owner, url ->
             if (CardPlazaUnlockPolicy.isCardPlazaUrl(url) || CardPreviewPolicy.isPreviewUrl(url)) {
-                applyToOwner(chain.thisObject, url, reason = "page-finished")
+                applyToOwner(owner, url, reason = "page-finished")
             }
         }
     }
@@ -246,7 +238,10 @@ internal object CardPlazaWebViewAccess {
 
     private fun collectWebViews(root: View?, candidates: MutableList<Any>) {
         root ?: return
-        if (isWebViewLike(root)) candidates += root
+        if (isWebViewLike(root)) {
+            candidates += root
+            return
+        }
         if (root !is ViewGroup) return
         for (index in 0 until root.childCount) {
             collectWebViews(root.getChildAt(index), candidates)
@@ -279,9 +274,9 @@ internal object CardPlazaWebViewAccess {
     }
 
     private fun isWebViewGetter(method: Method): Boolean =
-        method.name == "getWebView" &&
+        method.name == "getWebViewInstance" &&
             method.parameterCount == 0 &&
-            method.returnType != Void.TYPE
+            View::class.java.isAssignableFrom(method.returnType)
 
     private fun Method.invokeSafely(receiver: Any): Any? = runCatching { invoke(receiver) }.getOrNull()
 }
