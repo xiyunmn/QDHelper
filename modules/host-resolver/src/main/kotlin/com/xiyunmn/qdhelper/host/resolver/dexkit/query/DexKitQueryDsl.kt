@@ -112,16 +112,16 @@ internal fun anchoredStringGetterQuery(
     purpose: String,
     searchPackage: String,
     anchor: String,
-    ownerName: String,
+    ownerName: String?,
     requireStatic: Boolean = true,
+    verifyOwner: (Class<*>) -> Boolean = { it.name == ownerName },
 ) = DexKitMethodQuery(
     id = id,
     purpose = purpose,
     query = {
         searchPackages(searchPackage)
         matcher {
-            // Apply the existing owner contract before materializing reflection candidates.
-            declaredClass(ownerName)
+            if (ownerName != null) declaredClass(ownerName)
             modifiers(if (requireStatic) Modifier.PUBLIC or Modifier.STATIC else Modifier.PUBLIC)
             paramCount(0)
             returnType(String::class.java)
@@ -129,7 +129,7 @@ internal fun anchoredStringGetterQuery(
         }
     },
     verify = { method ->
-        method.declaringClass.name == ownerName &&
+        verifyOwner(method.declaringClass) &&
             Modifier.isPublic(method.modifiers) &&
             Modifier.isStatic(method.modifiers) == requireStatic &&
             method.parameterTypes.isEmpty() &&

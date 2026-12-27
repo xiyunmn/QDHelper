@@ -175,6 +175,12 @@ object HostTargetCatalog {
 
     // Invalidate stale misses after infrastructure renaming and welfare stream changes.
     private val REVISION_10_TARGET_IDS = setOf(
+        "network.identity.fake_identity.fake_local16",
+        "network.identity.fake_identity.fake_local36",
+        "network.identity.fake_identity.fake_ostar16",
+        "network.identity.fake_identity.fake_ostar36",
+        "network.identity.fake_identity.fake16",
+        "network.identity.fake_identity.fake36",
         "welfare.h5.reward_bridge.f1_config_mid",
         "welfare.h5.reward_bridge.f1_config_last",
         "welfare.h5.reward_bridge.r1_game",
@@ -199,12 +205,6 @@ object HostTargetCatalog {
         "network.identity.common_device_cached.beacon36",
         "network.identity.common_device_cached.ostar16",
         "network.identity.common_device_cached.ostar36",
-        "network.identity.fake_identity.fake_local16",
-        "network.identity.fake_identity.fake_local36",
-        "network.identity.fake_identity.fake_ostar16",
-        "network.identity.fake_identity.fake_ostar36",
-        "network.identity.fake_identity.fake16",
-        "network.identity.fake_identity.fake36",
     )
 
     // Rescan both misses and formerly ambiguous candidates after the 7.9.480 contract changes.

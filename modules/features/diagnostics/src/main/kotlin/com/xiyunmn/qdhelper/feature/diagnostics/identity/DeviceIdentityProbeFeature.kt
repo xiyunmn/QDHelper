@@ -110,7 +110,6 @@ object DeviceIdentityProbeFeature : InstallableFeature {
             resolveIdentityMethod(
                 classLoader,
                 getter.key,
-                QDReaderHost.Classes.COMMON_LIB_DEVICE,
                 phase,
             )
                 ?.let { method ->
@@ -134,7 +133,6 @@ object DeviceIdentityProbeFeature : InstallableFeature {
             resolveIdentityMethod(
                 classLoader,
                 getter.key,
-                QDReaderHost.Classes.COMMON_LIB_FAKE_IDENTITY,
                 phase,
                 getter.requireStatic,
             )?.let { method ->
@@ -448,7 +446,6 @@ object DeviceIdentityProbeFeature : InstallableFeature {
             ?: resolveIdentityMethod(
                 classLoader,
                 key,
-                QDReaderHost.Classes.COMMON_LIB_DEVICE,
                 "snapshot",
                 true,
             )
@@ -459,7 +456,6 @@ object DeviceIdentityProbeFeature : InstallableFeature {
     private fun resolveIdentityMethod(
         classLoader: ClassLoader,
         key: com.xiyunmn.qdhelper.host.api.target.TargetKey.MethodTarget,
-        ownerName: String,
         phase: String,
         requireStatic: Boolean = true,
     ): Method? {
@@ -469,7 +465,7 @@ object DeviceIdentityProbeFeature : InstallableFeature {
             processName = HostSessionStore.processName,
             key = key,
         )?.takeIf { candidate ->
-            candidate.declaringClass.name == ownerName &&
+            (!requireStatic || candidate.declaringClass.name == QDReaderHost.Classes.COMMON_LIB_DEVICE) &&
                 Modifier.isPublic(candidate.modifiers) &&
                 Modifier.isStatic(candidate.modifiers) == requireStatic &&
                 candidate.parameterTypes.isEmpty() &&

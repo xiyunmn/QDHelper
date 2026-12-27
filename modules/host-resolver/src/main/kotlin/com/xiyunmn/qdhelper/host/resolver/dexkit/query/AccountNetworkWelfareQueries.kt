@@ -116,60 +116,31 @@ internal object AccountNetworkWelfareQueries {
         ownerName = HostSymbols.Classes.COMMON_LIB_DEVICE,
     )
 
-    // Name-independent fake-identity getters on FakeIdentityHelper (com.qidian.common.lib.util.h0). Each
-    // getter reads a spoofable value back from host prefs by a STABLE key string baked into the method; the
-    // single-letter names (7.9.469 a/b/d/e/f/g) drift, so anchor on key + shape. Verified in decompile:
-    // a=KEY_FAKE_LOCAL_QIMEI, b=KEY_FAKE_LOCAL_QIMEI36, d=KEY_FAKE_OSTAR, e=KEY_FAKE_OSTAR36,
-    // f=KEY_FAKE_QIMEI, g=KEY_FAKE_QIMEI36. The class's setters/clear reference the same keys but are
-    // filtered out by the no-arg/String-return verify.
-    val fakeIdentityLocal16 = anchoredStringGetterQuery(
-        id = "network.identity.fake_identity.fake_local16",
-        purpose = "fake identity fake_local16 getter (name-independent via pref key KEY_FAKE_LOCAL_QIMEI)",
-        searchPackage = "com.qidian.common.lib.util",
-        anchor = "KEY_FAKE_LOCAL_QIMEI",
-        ownerName = HostSymbols.Classes.COMMON_LIB_FAKE_IDENTITY,
+    private const val IDENTITY_HELPER_PACKAGE = "com.qidian.common.lib.util"
+
+    private fun fakeIdentityGetter(label: String, anchor: String) = anchoredStringGetterQuery(
+        id = "network.identity.fake_identity.$label",
+        purpose = "fake identity $label getter (name-independent via pref key $anchor)",
+        searchPackage = IDENTITY_HELPER_PACKAGE,
+        anchor = anchor,
+        ownerName = null,
         requireStatic = false,
+        verifyOwner = { owner ->
+            owner.name.substringBeforeLast('.') == IDENTITY_HELPER_PACKAGE &&
+                Modifier.isFinal(owner.modifiers) &&
+                ReflectionAccess.fieldsDeclaredBy(owner).any { field ->
+                    field.type == owner && Modifier.isPublic(field.modifiers) &&
+                        Modifier.isStatic(field.modifiers) && Modifier.isFinal(field.modifiers)
+                }
+        },
     )
-    val fakeIdentityLocal36 = anchoredStringGetterQuery(
-        id = "network.identity.fake_identity.fake_local36",
-        purpose = "fake identity fake_local36 getter (name-independent via pref key KEY_FAKE_LOCAL_QIMEI36)",
-        searchPackage = "com.qidian.common.lib.util",
-        anchor = "KEY_FAKE_LOCAL_QIMEI36",
-        ownerName = HostSymbols.Classes.COMMON_LIB_FAKE_IDENTITY,
-        requireStatic = false,
-    )
-    val fakeIdentityOstar16 = anchoredStringGetterQuery(
-        id = "network.identity.fake_identity.fake_ostar16",
-        purpose = "fake identity fake_ostar16 getter (name-independent via pref key KEY_FAKE_OSTAR)",
-        searchPackage = "com.qidian.common.lib.util",
-        anchor = "KEY_FAKE_OSTAR",
-        ownerName = HostSymbols.Classes.COMMON_LIB_FAKE_IDENTITY,
-        requireStatic = false,
-    )
-    val fakeIdentityOstar36 = anchoredStringGetterQuery(
-        id = "network.identity.fake_identity.fake_ostar36",
-        purpose = "fake identity fake_ostar36 getter (name-independent via pref key KEY_FAKE_OSTAR36)",
-        searchPackage = "com.qidian.common.lib.util",
-        anchor = "KEY_FAKE_OSTAR36",
-        ownerName = HostSymbols.Classes.COMMON_LIB_FAKE_IDENTITY,
-        requireStatic = false,
-    )
-    val fakeIdentityQimei16 = anchoredStringGetterQuery(
-        id = "network.identity.fake_identity.fake16",
-        purpose = "fake identity fake16 getter (name-independent via pref key KEY_FAKE_QIMEI)",
-        searchPackage = "com.qidian.common.lib.util",
-        anchor = "KEY_FAKE_QIMEI",
-        ownerName = HostSymbols.Classes.COMMON_LIB_FAKE_IDENTITY,
-        requireStatic = false,
-    )
-    val fakeIdentityQimei36 = anchoredStringGetterQuery(
-        id = "network.identity.fake_identity.fake36",
-        purpose = "fake identity fake36 getter (name-independent via pref key KEY_FAKE_QIMEI36)",
-        searchPackage = "com.qidian.common.lib.util",
-        anchor = "KEY_FAKE_QIMEI36",
-        ownerName = HostSymbols.Classes.COMMON_LIB_FAKE_IDENTITY,
-        requireStatic = false,
-    )
+
+    val fakeIdentityLocal16 = fakeIdentityGetter("fake_local16", "KEY_FAKE_LOCAL_QIMEI")
+    val fakeIdentityLocal36 = fakeIdentityGetter("fake_local36", "KEY_FAKE_LOCAL_QIMEI36")
+    val fakeIdentityOstar16 = fakeIdentityGetter("fake_ostar16", "KEY_FAKE_OSTAR")
+    val fakeIdentityOstar36 = fakeIdentityGetter("fake_ostar36", "KEY_FAKE_OSTAR36")
+    val fakeIdentityQimei16 = fakeIdentityGetter("fake16", "KEY_FAKE_QIMEI")
+    val fakeIdentityQimei36 = fakeIdentityGetter("fake36", "KEY_FAKE_QIMEI36")
 
     // 7.9.480 widens RxAppCompatActivity to Activity. Verify both audited types and the
     // inner callback structurally; neither method nor callback short names are stable.
