@@ -50,7 +50,7 @@ QDHelper 是面向起点读书的 LSPosed 功能增强模块，提供广告与�
 
 ## 构建
 
-准备 JDK 21 和 Android SDK 37，在项目根目录执行：
+准备 JDK 25 和 Android SDK 37，在项目根目录执行：
 
 ```powershell
 .\gradlew.bat :app:assembleRelease
